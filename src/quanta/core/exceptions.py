@@ -1,17 +1,27 @@
-"""Typed exceptions used throughout the Quanta OS runtime."""
+"""Explicit Quanta Kernel & Hardware Exceptions (Zero-Mock Enforcement)."""
+
+from __future__ import annotations
 
 
-class QuantaError(Exception):
-    """Base exception for Quanta OS."""
+class QuantaKernelError(Exception):
+    """Base exception for all Quanta OS kernel faults."""
 
 
-class QuantaSerializationError(QuantaError):
-    """Raised when hardware manifest serialization or validation fails."""
+class QuantaHardwareUnreachableError(QuantaKernelError):
+    """Raised when an underlying physical/cloud backend cannot be authenticated or reached."""
+
+    def __init__(self, device_serial: str, backend_provider: str, diagnostic: str) -> None:
+        self.device_serial = device_serial
+        self.backend_provider = backend_provider
+        self.diagnostic = diagnostic
+        super().__init__(
+            f"[{device_serial}] Backing provider '{backend_provider}' unreachable: {diagnostic}"
+        )
 
 
-class QuantaBackendUnavailable(QuantaError):
-    """Raised when a configured compute backend cannot be reached."""
+class QuantaSerializationError(QuantaKernelError):
+    """Raised when hardware or agent serialization invariants are violated."""
 
 
-class QuantaConfigurationError(QuantaError):
-    """Raised for invalid or incomplete runtime configuration."""
+class QuantaSwarmSecurityError(QuantaKernelError):
+    """Raised when an agent or device fails cryptographic manifest verification."""
