@@ -1,0 +1,101 @@
+"""Unit tests for Quanta Virtual Hardware Registry, Swarm Identity, and Federated Aggregation."""
+
+from __future__ import annotations
+
+from quanta.agents.directory import SwarmDirectory
+from quanta.agents.federated.engine import FederatedAdapterDelta, FederatedSwarmAggregator
+from quanta.agents.identity import AgentGuild, mint_agent_identity
+from quanta.core.registry import (
+    ClassicalComputeSpecs,
+    DeviceClass,
+    QuantaHardwareRegistry,
+    QuantumSpecs,
+)
+
+SECRET = b"0123456789abcdef0123456789abcdef"
+
+
+def test_hardware_serialization_and_signature_verification() -> None:
+    reg = QuantaHardwareRegistry(kernel_secret=SECRET)
+    qpu = reg.register_device(
+        device_class=DeviceClass.QPU,
+        architecture_code="SC",
+        generation=1,
+        region="us-east",
+        cluster="qpu-01",
+        provider_fingerprint="ibm:test-heron",
+        internal_driver_id="qhal.driver.quantum.superconducting.v1",
+        internal_endpoint_ref="ibm_test",
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=133),
+    )
+    assert qpu.serial_number.startswith("QPU-SC-01-")
+    assert qpu.qbus_uri.startswith("qbus://us-east/qpu-01/qpu/QPU-SC-01-")
+    assert reg.verify_manifest(qpu) is True
+
+    qvg = reg.register_device(
+        device_class=DeviceClass.QVG,
+        architecture_code="HPR",
+        generation=1,
+        region="us-central",
+        cluster="gpu-01",
+        provider_fingerprint="kaggle:slot-0",
+        internal_driver_id="qhal.driver.classical.remote_worker.v1",
+        internal_endpoint_ref="https://worker:8443|slot:0|tok",
+        classical_specs=ClassicalComputeSpecs(architecture="HPR", compute_units=80, memory_gb=40.0),
+    )
+    assert qvg.serial_number.startswith("QVG-01-")
+    assert reg.verify_manifest(qvg) is True
+
+
+def test_swarm_identity_and_peer_discovery() -> None:
+    directory = SwarmDirectory()
+    a1 = mint_agent_identity(
+        kernel_secret=SECRET,
+        guild=AgentGuild.QOPS,
+        role_name="ZNETranspiler",
+        specialization_domain="Zero-Noise Extrapolation",
+        instance_index=1,
+    )
+    a2 = mint_agent_identity(
+        kernel_secret=SECRET,
+        guild=AgentGuild.RDEV,
+        role_name="VQEArchitect",
+        specialization_domain="Molecular Chemistry",
+        instance_index=2,
+    )
+    directory.register(a1)
+    directory.register(a2)
+
+    peers = directory.find_peers(guild=AgentGuild.QOPS, domain_keyword="noise")
+    assert len(peers) == 1
+    assert peers[0].agent_serial == a1.agent_serial
+    prompt = a1.render_introspective_prompt(directory.summarize_topology(exclude_serial=a1.agent_serial))
+    assert "VQEArchitect" in prompt
+    assert "UNIFIED SYSTEM PURPOSE" in prompt
+
+
+def test_federated_fedavg_round() -> None:
+    agg = FederatedSwarmAggregator()
+    agg.submit_delta(
+        FederatedAdapterDelta(
+            agent_serial="QAG-QOPS-0001-AAAA",
+            guild="QOPS",
+            base_round=0,
+            sample_count=100,
+            parameter_deltas={"lora_a": [1.0, 2.0]},
+            validation_score=0.95,
+        )
+    )
+    agg.submit_delta(
+        FederatedAdapterDelta(
+            agent_serial="QAG-QOPS-0002-BBBB",
+            guild="QOPS",
+            base_round=0,
+            sample_count=300,
+            parameter_deltas={"lora_a": [5.0, 6.0]},
+            validation_score=0.97,
+        )
+    )
+    new_round = agg.aggregate_round(min_participants=2)
+    assert new_round == 1
+    assert agg.get_global_weights()["lora_a"] == [4.0, 5.0]
