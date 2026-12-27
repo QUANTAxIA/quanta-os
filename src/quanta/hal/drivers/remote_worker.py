@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import hashlib
+
 import httpx
 
 from quanta.core.exceptions import QuantaHardwareUnreachableError
@@ -24,6 +26,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
 
     def __init__(self, worker_endpoints: list[dict[str, str]]) -> None:
         self._endpoints = worker_endpoints
+        self._worker_routes: dict[str, tuple[str, str, str]] = {}
 
     async def discover_and_register(
         self, registry: QuantaHardwareRegistry
@@ -61,9 +64,15 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                         cluster=ep.get("cluster", "tensor-pool-01"),
                         provider_fingerprint=f"{url}:{item['local_slot_id']}",
                         internal_driver_id=self.driver_id,
-                        internal_endpoint_ref=f"{url}|slot:{item['local_slot_id']}|{ep['auth_token']}",
+                        internal_endpoint_ref=(
+                            f"worker://{hashlib.sha256(url.encode()).hexdigest()[:16]}"
+                            f"/slot:{item['local_slot_id']}"
+                        ),
                         classical_specs=cspecs,
                         status=DeviceStatus.ONLINE,
+                    )
+                    self._worker_routes[manifest.serial_number] = (
+                        url, str(item['local_slot_id']), ep['auth_token']
                     )
                     registered.append(manifest)
         return registered
@@ -71,8 +80,14 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
     async def execute_workload(
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
-        url, slot_part, token = manifest.internal_endpoint_ref.split("|", 2)
-        slot_id = slot_part.removeprefix("slot:")
+        try:
+            url, slot_id, token = self._worker_routes[manifest.serial_number]
+        except KeyError as exc:
+            raise QuantaHardwareUnreachableError(
+                device_serial=manifest.serial_number,
+                backend_provider="RemoteCloudWorkerDaemon",
+                diagnostic="Worker route is not present in this driver's private route table.",
+            ) from exc
         async with httpx.AsyncClient(timeout=120.0) as client:
             resp = await client.post(
                 f"{url}/v1/compute/execute",
