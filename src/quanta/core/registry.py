@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -59,7 +59,7 @@ class QuantaDeviceManifest(BaseModel):
     serial_number: str
     qbus_uri: str
     status: DeviceStatus = DeviceStatus.ONLINE
-    registered_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    registered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     quantum_specs: QuantumSpecs | None = None
     classical_specs: ClassicalComputeSpecs | None = None
     manifest_signature: str
