@@ -1,0 +1,71 @@
+"""Live Swarm Topology Graph & Mutual Agent Discovery Service."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+from quanta.agents.identity import AgentGuild, AgentIdentityManifest
+
+
+class SwarmDirectory:
+    """Real-time capability registry allowing 1,000+ agents to discover peers and coordinate."""
+
+    def __init__(self) -> None:
+        self._agents: dict[str, AgentIdentityManifest] = {}
+        self._by_guild: dict[AgentGuild, set[str]] = defaultdict(set)
+
+    def register(self, manifest: AgentIdentityManifest) -> None:
+        self._agents[manifest.agent_serial] = manifest
+        self._by_guild[manifest.guild].add(manifest.agent_serial)
+
+    def deregister(self, agent_serial: str) -> None:
+        manifest = self._agents.pop(agent_serial, None)
+        if manifest is not None:
+            self._by_guild[manifest.guild].discard(agent_serial)
+
+    def get(self, agent_serial: str) -> AgentIdentityManifest:
+        return self._agents[agent_serial]
+
+    def find_peers(
+        self,
+        *,
+        guild: AgentGuild | None = None,
+        domain_keyword: str | None = None,
+        qbus_uri: str | None = None,
+        max_queue_depth: int | None = None,
+    ) -> list[AgentIdentityManifest]:
+        """Discover active peer agents matching guild, specialization, hardware binding, and load."""
+        candidates = (
+            [self._agents[s] for s in self._by_guild[guild]]
+            if guild is not None
+            else list(self._agents.values())
+        )
+        results: list[AgentIdentityManifest] = []
+        for agent in candidates:
+            if domain_keyword and domain_keyword.lower() not in agent.specialization_domain.lower():
+                continue
+            if qbus_uri and agent.authorized_qbus_uris and qbus_uri not in agent.authorized_qbus_uris:
+                continue
+            if max_queue_depth is not None and agent.metrics.current_queue_depth > max_queue_depth:
+                continue
+            results.append(agent)
+
+        results.sort(key=lambda a: (a.metrics.current_queue_depth, a.metrics.mean_latency_ms))
+        return results
+
+    def summarize_topology(self, exclude_serial: str | None = None) -> str:
+        """Generate a compact topological overview of peer guilds and active worker counts."""
+        lines: list[str] = [f"Total Active Cognitive Agents: {len(self._agents)}"]
+        for guild in AgentGuild:
+            serials = [s for s in self._by_guild[guild] if s != exclude_serial]
+            if not serials:
+                continue
+            sample_roles = sorted({self._agents[s].role_name for s in serials})[:4]
+            lines.append(
+                f"- Guild {guild.value} ({len(serials)} workers): {', '.join(sample_roles)}"
+            )
+        return "\n".join(lines)
+
+    @property
+    def total_agents(self) -> int:
+        return len(self._agents)
