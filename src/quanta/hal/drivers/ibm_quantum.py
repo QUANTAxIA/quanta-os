@@ -34,7 +34,7 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
                 diagnostic="IBM_QUANTUM_TOKEN environment variable not configured.",
             )
         if self._service is None:
-            from qiskit_ibm_runtime import QiskitRuntimeService  # type: ignore[import-untyped]
+            from qiskit_ibm_runtime import QiskitRuntimeService
 
             self._service = QiskitRuntimeService(
                 channel="ibm_quantum",
@@ -54,8 +54,16 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
             config = backend.configuration()
             props = backend.properties()
             coupling = [tuple(pair) for pair in (config.coupling_map or [])]
-            t1_vals = [value * 1e6 for q in range(config.n_qubits) if props is not None and (value := props.t1(q)) is not None]
-            t2_vals = [value * 1e6 for q in range(config.n_qubits) if props is not None and (value := props.t2(q)) is not None]
+            t1_vals = [
+                value * 1e6
+                for q in range(config.n_qubits)
+                if props is not None and (value := props.t1(q)) is not None
+            ]
+            t2_vals = [
+                value * 1e6
+                for q in range(config.n_qubits)
+                if props is not None and (value := props.t2(q)) is not None
+            ]
 
             qspecs = QuantumSpecs(
                 architecture="SC",
@@ -84,8 +92,8 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
     async def execute_workload(
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
-        from qiskit import qasm3, transpile
-        from qiskit_ibm_runtime import SamplerV2  # type: ignore[import-untyped]
+        from qiskit import qasm3, transpile  # type: ignore[import-untyped]
+        from qiskit_ibm_runtime import SamplerV2
 
         service = self._connect()
         backend = service.backend(manifest.internal_endpoint_ref)
