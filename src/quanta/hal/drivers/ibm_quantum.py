@@ -34,7 +34,7 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
                 diagnostic="IBM_QUANTUM_TOKEN environment variable not configured.",
             )
         if self._service is None:
-            from qiskit_ibm_runtime import QiskitRuntimeService
+            from qiskit_ibm_runtime import QiskitRuntimeService  # type: ignore[import-untyped]
 
             self._service = QiskitRuntimeService(
                 channel="ibm_quantum",
@@ -60,7 +60,7 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
             qspecs = QuantumSpecs(
                 architecture="SC",
                 qubit_count=config.n_qubits,
-                coupling_map=coupling,  # type: ignore[arg-type]
+                coupling_map=coupling,
                 basis_gates=list(config.basis_gates),
                 median_t1_us=round(sum(t1_vals) / len(t1_vals), 2) if t1_vals else None,
                 median_t2_us=round(sum(t2_vals) / len(t2_vals), 2) if t2_vals else None,
@@ -84,8 +84,8 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
     async def execute_workload(
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
-        from qiskit import qasm3, transpile
-        from qiskit_ibm_runtime import SamplerV2
+        from qiskit import qasm3, transpile  # type: ignore[import-untyped]
+        from qiskit_ibm_runtime import SamplerV2  # type: ignore[import-untyped]
 
         service = self._connect()
         backend = service.backend(manifest.internal_endpoint_ref)
