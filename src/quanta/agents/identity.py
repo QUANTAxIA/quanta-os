@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 
 from pydantic import BaseModel, Field
@@ -47,7 +47,7 @@ class AgentIdentityManifest(BaseModel):
     mcp_tool_scopes: list[str] = Field(default_factory=list)
     preferred_llm_tier: str = Field(default="frontier-reasoning")
     unified_purpose: str = Field(default=UNIFIED_QUANTA_TELEOLOGY)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     metrics: AgentPerformanceMetrics = Field(default_factory=AgentPerformanceMetrics)
     identity_signature: str
 
