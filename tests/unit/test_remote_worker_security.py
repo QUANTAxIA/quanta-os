@@ -5,7 +5,11 @@ from __future__ import annotations
 import pytest
 
 from quanta.core.exceptions import QuantaHardwareUnreachableError
-from quanta.core.registry import DeviceClass, QuantaHardwareRegistry
+from quanta.core.registry import (
+    ClassicalComputeSpecs,
+    DeviceClass,
+    QuantaHardwareRegistry,
+)
 from quanta.hal.drivers.remote_worker import RemoteComputeNodeDriver
 
 SECRET = b"0123456789abcdef0123456789abcdef"
@@ -22,6 +26,9 @@ def _manifest() -> object:
         provider_fingerprint="test-worker:slot-0",
         internal_driver_id=RemoteComputeNodeDriver.driver_id,
         internal_endpoint_ref="worker://hashed-route/slot:0",
+        classical_specs=ClassicalComputeSpecs(
+            architecture="HPR", compute_units=8, memory_gb=16.0
+        ),
     )
 
 
