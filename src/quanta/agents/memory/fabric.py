@@ -58,6 +58,8 @@ class QuantaMemoryFabric:
         self._episodic_ledger.append(record)
 
     def query_episodes(self, qbus_uri: str | None = None, limit: int = 20) -> list[EpisodicRecord]:
+        if limit <= 0:
+            return []
         items = self._episodic_ledger
         if qbus_uri is not None:
             items = [e for e in items if e.qbus_uri == qbus_uri]
