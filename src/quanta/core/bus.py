@@ -34,6 +34,7 @@ class QuantaEventBus:
         self._subscribers: dict[str, list[EventHandler]] = defaultdict(list)
         self._queue: asyncio.Queue[QBusEvent] = asyncio.Queue(maxsize=max_queue_size)
         self._running = False
+        self._stopping = False
         self._dispatch_task: asyncio.Task[None] | None = None
         self._processed_count = 0
 
@@ -48,18 +49,24 @@ class QuantaEventBus:
             ]
 
     async def publish(self, event: QBusEvent) -> None:
-        """Publish an event onto the bus with non-blocking telemetry accounting."""
+        """Publish an event, applying queue backpressure and rejecting shutdown races."""
+        if self._stopping:
+            raise RuntimeError("QBus is stopping and no longer accepts new events")
         await self._queue.put(event)
 
     async def start(self) -> None:
         if self._running:
             return
+        self._stopping = False
         self._running = True
         self._dispatch_task = asyncio.create_task(self._dispatch_loop(), name="qbus-dispatcher")
 
     async def stop(self) -> None:
-        self._running = False
-        if self._dispatch_task is not None:
+        """Stop accepting events, drain queued work, then cancel the idle dispatcher."""
+        self._stopping = True
+        if self._dispatch_task is not None and self._running:
+            await self._queue.join()
+            self._running = False
             self._dispatch_task.cancel()
             try:
                 await self._dispatch_task
