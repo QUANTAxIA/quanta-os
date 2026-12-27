@@ -92,13 +92,21 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
     async def execute_workload(
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
+        qasm_source = payload.get("openqasm3")
+        if not isinstance(qasm_source, str) or not qasm_source.strip():
+            raise ValueError("payload.openqasm3 must be a non-empty string")
+        try:
+            shots = int(payload.get("shots", 4096))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("payload.shots must be a positive integer") from exc
+        if shots <= 0:
+            raise ValueError("payload.shots must be a positive integer")
+
         from qiskit import qasm3, transpile  # type: ignore[import-untyped]
         from qiskit_ibm_runtime import SamplerV2
 
         service = self._connect()
         backend = service.backend(manifest.internal_endpoint_ref)
-        qasm_source: str = payload["openqasm3"]
-        shots: int = int(payload.get("shots", 4096))
 
         circuit = qasm3.loads(qasm_source)
         isa_circuit = transpile(circuit, backend=backend, optimization_level=3)
