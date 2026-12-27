@@ -60,11 +60,14 @@ class FederatedSwarmAggregator:
         keys = self._pending_deltas[0].parameter_deltas
         next_weights = dict(self._global_weights)
         for key in keys:
-            weighted_sum = sum(
-                np.asarray(delta.parameter_deltas[key], dtype=np.float64)
-                * (delta.sample_count / total_samples)
-                for delta in self._pending_deltas
+            weighted_sum = np.zeros_like(
+                np.asarray(self._pending_deltas[0].parameter_deltas[key], dtype=np.float64)
             )
+            for delta in self._pending_deltas:
+                weighted_sum += (
+                    np.asarray(delta.parameter_deltas[key], dtype=np.float64)
+                    * (delta.sample_count / total_samples)
+                )
             if key in next_weights:
                 if next_weights[key].shape != weighted_sum.shape:
                     raise ValueError(f"Global parameter shape mismatch for {key!r}.")
