@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import hashlib
+from typing import Any
 
 import httpx
 
@@ -72,7 +71,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                         status=DeviceStatus.ONLINE,
                     )
                     self._worker_routes[manifest.serial_number] = (
-                        url, str(item['local_slot_id']), ep['auth_token']
+                        url, str(item["local_slot_id"]), ep["auth_token"]
                     )
                     registered.append(manifest)
         return registered
@@ -92,14 +91,24 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
             resp = await client.post(
                 f"{url}/v1/compute/execute",
                 headers={"Authorization": f"Bearer {token}"},
-                json={"slot_id": slot_id, "device_serial": manifest.serial_number, "payload": payload},
+                json={
+                    "slot_id": slot_id,
+                    "device_serial": manifest.serial_number,
+                    "payload": payload,
+                },
             )
             resp.raise_for_status()
             return dict(resp.json())
 
     async def health_probe(self, manifest: QuantaDeviceManifest) -> dict[str, Any]:
-        url, slot_part, token = manifest.internal_endpoint_ref.split("|", 2)
-        slot_id = slot_part.removeprefix("slot:")
+        try:
+            url, slot_id, token = self._worker_routes[manifest.serial_number]
+        except KeyError as exc:
+            raise QuantaHardwareUnreachableError(
+                device_serial=manifest.serial_number,
+                backend_provider="RemoteCloudWorkerDaemon",
+                diagnostic="Worker route is not present in this driver's private route table.",
+            ) from exc
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.get(
                 f"{url}/v1/hardware/health/{slot_id}",
