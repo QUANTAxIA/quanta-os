@@ -92,7 +92,7 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
     async def execute_workload(
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
-        from qiskit import qasm3, transpile  # type: ignore[import-untyped]
+        from qiskit import qasm3, transpile
         from qiskit_ibm_runtime import SamplerV2  # type: ignore[import-untyped]
 
         service = self._connect()
