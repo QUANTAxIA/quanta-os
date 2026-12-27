@@ -34,7 +34,7 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
                 diagnostic="IBM_QUANTUM_TOKEN environment variable not configured.",
             )
         if self._service is None:
-            from qiskit_ibm_runtime import QiskitRuntimeService
+            from qiskit_ibm_runtime import QiskitRuntimeService  # type: ignore[import-untyped]
 
             self._service = QiskitRuntimeService(
                 channel="ibm_quantum",
@@ -93,7 +93,7 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
         from qiskit import qasm3, transpile  # type: ignore[import-untyped]
-        from qiskit_ibm_runtime import SamplerV2
+        from qiskit_ibm_runtime import SamplerV2  # type: ignore[import-untyped]
 
         service = self._connect()
         backend = service.backend(manifest.internal_endpoint_ref)
