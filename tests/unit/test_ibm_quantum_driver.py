@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import pytest
 
 from quanta.core.registry import QuantaHardwareRegistry
@@ -9,9 +11,9 @@ from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
 
 
 class _BackendConfig:
-    n_qubits = 5
-    coupling_map = [[0, 1], [1, 2]]
-    basis_gates = ["rz", "sx", "x", "cx"]
+    n_qubits: ClassVar[int] = 5
+    coupling_map: ClassVar[list[list[int]]] = [[0, 1], [1, 2]]
+    basis_gates: ClassVar[list[str]] = ["rz", "sx", "x", "cx"]
 
 
 class _Backend:
