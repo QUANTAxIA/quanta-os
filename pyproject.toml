@@ -49,3 +49,6 @@ warn_unused_configs = true
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
