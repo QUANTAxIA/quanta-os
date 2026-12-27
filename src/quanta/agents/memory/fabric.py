@@ -1,0 +1,80 @@
+"""4-Tier Persistent Distributed Memory Fabric (Q-MEM) backed by QVM-*."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class EpisodicRecord(BaseModel):
+    """Tier 2 immutable execution trace."""
+
+    episode_id: str
+    agent_serial: str
+    qbus_uri: str
+    task_summary: str
+    action_taken: str
+    fidelity_outcome: float
+    latency_ms: float
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class SkillCapsule(BaseModel):
+    """Tier 4 verified procedural skill distilled across the swarm."""
+
+    skill_id: str
+    author_agent_serial: str
+    guild: str
+    name: str
+    trigger_pattern: str
+    executable_procedure: str
+    verified_fidelity_gain: float
+    peer_approvals: int = 0
+
+
+class QuantaMemoryFabric:
+    """Coordinates Working, Episodic, Semantic Graph, and Procedural memory across agents."""
+
+    def __init__(self, qvm_serial: str) -> None:
+        self.qvm_serial = qvm_serial
+        self._working_buffers: dict[str, list[dict[str, Any]]] = {}
+        self._episodic_ledger: list[EpisodicRecord] = []
+        self._semantic_edges: list[tuple[str, str, str, dict[str, Any]]] = []
+        self._procedural_skills: dict[str, SkillCapsule] = {}
+
+    def push_working_context(self, agent_serial: str, item: dict[str, Any], max_items: int = 32) -> None:
+        buf = self._working_buffers.setdefault(agent_serial, [])
+        buf.append(item)
+        if len(buf) > max_items:
+            del buf[0 : len(buf) - max_items]
+
+    def get_working_context(self, agent_serial: str) -> list[dict[str, Any]]:
+        return list(self._working_buffers.get(agent_serial, []))
+
+    def record_episode(self, record: EpisodicRecord) -> None:
+        self._episodic_ledger.append(record)
+
+    def query_episodes(self, qbus_uri: str | None = None, limit: int = 20) -> list[EpisodicRecord]:
+        items = self._episodic_ledger
+        if qbus_uri is not None:
+            items = [e for e in items if e.qbus_uri == qbus_uri]
+        return items[-limit:]
+
+    def upsert_knowledge_edge(
+        self, subject: str, predicate: str, obj: str, attrs: dict[str, Any] | None = None
+    ) -> None:
+        self._semantic_edges.append((subject, predicate, obj, attrs or {}))
+
+    def commit_skill_capsule(self, capsule: SkillCapsule) -> None:
+        if capsule.peer_approvals < 1:
+            raise ValueError("SkillCapsule requires at least 1 peer verification before Tier 4 commit.")
+        self._procedural_skills[capsule.skill_id] = capsule
+
+    def list_skills(self, guild: str | None = None) -> list[SkillCapsule]:
+        skills = list(self._procedural_skills.values())
+        if guild is not None:
+            return [s for s in skills if s.guild == guild]
+        return skills
