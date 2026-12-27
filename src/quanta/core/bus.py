@@ -6,7 +6,7 @@ import asyncio
 import uuid
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -19,7 +19,7 @@ class QBusEvent(BaseModel):
     topic: str
     source_uri: str
     target_uri: str | None = None
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     priority: int = Field(default=5, ge=0, le=10)
     payload: dict[str, Any] = Field(default_factory=dict)
 
