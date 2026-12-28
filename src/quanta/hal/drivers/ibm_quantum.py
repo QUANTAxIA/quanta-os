@@ -95,12 +95,10 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
         qasm_source = payload.get("openqasm3")
         if not isinstance(qasm_source, str) or not qasm_source.strip():
             raise ValueError("payload.openqasm3 must be a non-empty string")
-        try:
-            shots = int(payload.get("shots", 4096))
-        except (TypeError, ValueError) as exc:
-            raise ValueError("payload.shots must be a positive integer") from exc
-        if shots <= 0:
+        shots_value = payload.get("shots", 4096)
+        if isinstance(shots_value, bool) or not isinstance(shots_value, int) or shots_value <= 0:
             raise ValueError("payload.shots must be a positive integer")
+        shots = shots_value
 
         from qiskit import qasm3, transpile  # type: ignore[import-untyped]
         from qiskit_ibm_runtime import SamplerV2
