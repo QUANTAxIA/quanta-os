@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -75,6 +76,19 @@ def main() -> int:
         if lines and lines[-1].strip() == "```":
             lines = lines[:-1]
         patch = "\n".join(lines).strip()
+    if len(patch) > 120_000 or not patch.startswith("diff --git "):
+        print("Rejected oversized or non-diff model output.", file=sys.stderr)
+        return 3
+    changed_paths = re.findall(r"^\\+\\+\\+ b/(.+)$", patch, flags=re.MULTILINE)
+    allowed_roots = ("src/", "tests/", "docs/")
+    allowed_files = {"README.md", "AUTONOMOUS_BACKLOG.md", "AUTONOMOUS_PROGRESS.md"}
+    if not changed_paths or any(
+        path.startswith("/") or ".." in Path(path).parts
+        or not (path.startswith(allowed_roots) or path in allowed_files)
+        for path in changed_paths
+    ):
+        print("Rejected patch touching protected or out-of-scope paths.", file=sys.stderr)
+        return 3
     patch_path = ROOT / ".autonomous-change.patch"
     patch_path.write_text(patch + "\n", encoding="utf-8")
     try:
