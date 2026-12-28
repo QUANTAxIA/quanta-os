@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -10,56 +11,95 @@ from quanta.llm import ChatMessage, LLMGateway, LLMUnavailable
 from scripts.patch_guard import validate_patch
 
 ROOT = Path.cwd()
-MAX_CONTEXT = 28_000
+# Keep input plus reserved output under an 8,000 tokens-per-minute free tier.
+MAX_PROMPT_CHARS = 14_000
+MAX_OUTPUT_TOKENS = 3_000
 
 
-def read(path: str, limit: int = 8_000) -> str:
+def read(path: str) -> str:
     file = ROOT / path
-    if not file.is_file():
-        return ""
-    return file.read_text(encoding="utf-8")[:limit]
+    return file.read_text(encoding="utf-8") if file.is_file() else ""
+
+
+def next_task(backlog: str) -> tuple[str, str]:
+    """Return the first unchecked item and the lines around it, for diff context."""
+    lines = backlog.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("- [ ] "):
+            return line, "\n".join(lines[max(0, index - 3) : index + 4])
+    return "", ""
+
+
+def relevant_files(task: str, tracked: list[str]) -> list[str]:
+    """Pick sources named by the task, then the tests that import them."""
+    words = set(re.findall(r"[a-z0-9]+", task.lower()))
+    words |= {word.rstrip("s") for word in words} | {word[1:] for word in words if word == "qbus"}
+    sources = [
+        name
+        for name in tracked
+        if name.startswith("src/quanta/")
+        and not name.startswith("src/quanta/llm/")
+        and not name.endswith("__init__.py")
+        and words & set(Path(name).stem.split("_"))
+    ]
+    modules = [name[4:-3].replace("/", ".") for name in sources]
+    stems = [Path(name).stem for name in sources]
+    tests = [
+        name
+        for name in tracked
+        if name.startswith("tests/")
+        and (
+            any(stem in Path(name).stem for stem in stems)
+            or any(module in read(name) for module in modules)
+        )
+    ]
+    return sources + tests
+
+
+def build_prompt(tracked: list[str]) -> str | None:
+    """Build a size-bounded prompt for one task, using only whole files."""
+    task, excerpt = next_task(read("AUTONOMOUS_BACKLOG.md"))
+    if not task:
+        return None
+    constraints = read(".github/codex/AUTONOMOUS_ENGINEER.md").partition(
+        "## Engineering constraints"
+    )[2].partition("## Completion criteria")[0]
+    prompt = (
+        "You are Quanta OS's autonomous senior engineer. Complete only the TASK below. "
+        "Return ONLY a unified git diff that applies cleanly. No markdown fences or "
+        "explanations. Edit only files shown in full below, or create new tests. Include "
+        "regression tests and update backlog/progress. Keep it compatible with Python 3.11, "
+        "Ruff, strict mypy and pytest. If the task cannot be done safely, return exactly "
+        "NO_SAFE_CHANGE.\n\nCONSTRAINTS:" + constraints
+        + "TASK:\n" + task
+        + "\n\nBACKLOG EXCERPT:\n" + excerpt
+        + "\n\nPROGRESS (start of file):\n"
+        + "".join(read("AUTONOMOUS_PROGRESS.md").partition("## Run log\n")[:2])
+        + "\nFILES:\n"
+    )
+    for name in relevant_files(task, tracked):
+        block = f"\n--- FILE: {name} ---\n{read(name)}"
+        if len(prompt) + len(block) <= MAX_PROMPT_CHARS:
+            prompt += block
+        else:
+            print(f"Omitted from context (size budget): {name}", file=sys.stderr)
+    return prompt
 
 
 def main() -> int:
-    backlog = read("AUTONOMOUS_BACKLOG.md")
-    progress = read("AUTONOMOUS_PROGRESS.md", 4_000)
-    charter = read(".github/codex/AUTONOMOUS_ENGINEER.md", 5_000)
     tracked = subprocess.run(
         ["git", "ls-files", "src", "tests"], check=True, capture_output=True, text=True
     ).stdout.splitlines()
-    context_parts: list[str] = []
-    remaining = MAX_CONTEXT
-    for name in tracked:
-        content = read(name, min(3_000, remaining))
-        if content:
-            context_parts.append(f"\n--- FILE: {name} ---\n{content}")
-            remaining -= len(content)
-        if remaining <= 0:
-            break
-    prompt = (
-        "You are Quanta OS's autonomous senior engineer. Select the highest-priority "
-        "unchecked backlog item that can be safely completed in one iteration. "
-        "Return ONLY a unified git diff that applies cleanly to the current repository. "
-        "No markdown fences, explanations, or invented file context. Include regression "
-        "tests and update backlog/progress if appropriate. Keep changes bounded, secure, "
-        "and compatible with Python 3.11, Ruff, strict mypy, and pytest. Never weaken "
-        "quality gates, remove tests, add secrets, claim real hardware behavior for mocks, "
-        "or change CI permissions. If no safe task can be completed, return exactly "
-        "NO_SAFE_CHANGE.\n\nENGINEERING CHARTER:\n"
-        + charter
-        + "\nBACKLOG:\n"
-        + backlog
-        + "\nPROGRESS:\n"
-        + progress
-        + "\nREPOSITORY CONTEXT:\n"
-        + "".join(context_parts)
-    )
+    prompt = build_prompt(tracked)
+    if prompt is None:
+        print("No unchecked backlog item.")
+        return 0
     try:
         response = LLMGateway().chat(
             [ChatMessage("system", "Output only a valid unified diff or NO_SAFE_CHANGE."),
              ChatMessage("user", prompt)],
             temperature=0.1,
-            max_tokens=7000,
+            max_tokens=MAX_OUTPUT_TOKENS,
         )
     except LLMUnavailable as exc:
         print(f"Autonomous provider pool unavailable: {exc}", file=sys.stderr)
