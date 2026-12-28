@@ -16,6 +16,11 @@ from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
         {"openqasm3": 42},
         {"openqasm3": "OPENQASM 3.0;", "shots": 0},
         {"openqasm3": "OPENQASM 3.0;", "shots": -1},
+        {"openqasm3": "OPENQASM 3.0;", "shots": True},
+        {"openqasm3": "OPENQASM 3.0;", "shots": False},
+        {"openqasm3": "OPENQASM 3.0;", "shots": 1.5},
+        {"openqasm3": "OPENQASM 3.0;", "shots": "100"},
+        {"openqasm3": "OPENQASM 3.0;", "shots": "1.5"},
         {"openqasm3": "OPENQASM 3.0;", "shots": "many"},
     ],
 )
