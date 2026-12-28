@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
@@ -102,9 +103,13 @@ class QuantaHardwareRegistry:
             return f"QPU-{architecture_code.upper()}-{generation:02d}-{digest}"
         return f"{device_class.value}-{generation:02d}-{digest}"
 
-    def _sign_manifest(self, qbus_uri: str, serial: str, internal_ref: str) -> str:
-        payload = f"{qbus_uri}|{serial}|{internal_ref}".encode()
-        return hmac.new(self._kernel_secret, payload, hashlib.sha256).hexdigest()
+    def _sign_manifest(self, manifest: QuantaDeviceManifest) -> str:
+        """Sign every canonical identity/configuration field, excluding telemetry and signature."""
+        payload = manifest.model_dump(
+            mode="json", exclude={"manifest_signature", "telemetry"}
+        )
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        return hmac.new(self._kernel_secret, canonical, hashlib.sha256).hexdigest()
 
     def register_device(
         self,
@@ -128,8 +133,6 @@ class QuantaHardwareRegistry:
 
         serial = self.mint_serial(device_class, architecture_code, generation, provider_fingerprint)
         qbus_uri = f"qbus://{region}/{cluster}/{device_class.value.lower()}/{serial}"
-        signature = self._sign_manifest(qbus_uri, serial, internal_endpoint_ref)
-
         manifest = QuantaDeviceManifest(
             device_class=device_class,
             architecture_code=architecture_code,
@@ -141,9 +144,12 @@ class QuantaHardwareRegistry:
             status=status,
             quantum_specs=quantum_specs,
             classical_specs=classical_specs,
-            manifest_signature=signature,
+            manifest_signature="",
             internal_driver_id=internal_driver_id,
             internal_endpoint_ref=internal_endpoint_ref,
+        )
+        manifest = manifest.model_copy(
+            update={"manifest_signature": self._sign_manifest(manifest)}
         )
         self._devices[serial] = manifest
         return manifest
@@ -160,7 +166,5 @@ class QuantaHardwareRegistry:
         return devices
 
     def verify_manifest(self, manifest: QuantaDeviceManifest) -> bool:
-        expected = self._sign_manifest(
-            manifest.qbus_uri, manifest.serial_number, manifest.internal_endpoint_ref
-        )
+        expected = self._sign_manifest(manifest)
         return hmac.compare_digest(expected, manifest.manifest_signature)
