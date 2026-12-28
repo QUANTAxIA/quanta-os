@@ -99,3 +99,48 @@ def test_federated_fedavg_round() -> None:
     new_round = agg.aggregate_round(min_participants=2)
     assert new_round == 1
     assert agg.get_global_weights()["lora_a"] == [4.0, 5.0]
+
+
+def test_manifest_signature_detects_identity_and_configuration_tampering() -> None:
+    reg = QuantaHardwareRegistry(kernel_secret=SECRET)
+    manifest = reg.register_device(
+        device_class=DeviceClass.QPU,
+        architecture_code="SC",
+        generation=1,
+        region="us-east",
+        cluster="qpu-01",
+        provider_fingerprint="ibm:test-heron",
+        internal_driver_id="qhal.driver.quantum.superconducting.v1",
+        internal_endpoint_ref="ibm_test",
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=133),
+    )
+    mutations = [
+        {"region": "eu-west"},
+        {"status": "DEGRADED"},
+        {"architecture_code": "TI"},
+        {"internal_driver_id": "qhal.driver.other"},
+        {"internal_endpoint_ref": "changed-endpoint"},
+        {"qbus_uri": "qbus://changed/path"},
+        {"serial_number": "QPU-SC-01-TAMPER"},
+        {"quantum_specs": manifest.quantum_specs.model_copy(update={"qubit_count": 134})},
+    ]
+    for mutation in mutations:
+        altered = manifest.model_copy(update=mutation)
+        assert reg.verify_manifest(altered) is False
+
+
+def test_manifest_signature_excludes_mutable_telemetry() -> None:
+    reg = QuantaHardwareRegistry(kernel_secret=SECRET)
+    manifest = reg.register_device(
+        device_class=DeviceClass.QPU,
+        architecture_code="SC",
+        generation=1,
+        region="us-east",
+        cluster="qpu-01",
+        provider_fingerprint="ibm:test-heron",
+        internal_driver_id="qhal.driver.quantum.superconducting.v1",
+        internal_endpoint_ref="ibm_test",
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=133),
+    )
+    altered = manifest.model_copy(update={"telemetry": {"temperature": 0.04, "queue_depth": 7}})
+    assert reg.verify_manifest(altered) is True
