@@ -40,3 +40,18 @@ def test_health_never_returns_api_keys() -> None:
     health = str(gateway.health())
     assert "secret-token" not in health
     assert "example.com" not in health
+
+
+
+def test_http_status_failures_include_status_without_response_body() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, text="private provider error detail")
+
+    gateway = LLMGateway(
+        [ProviderConfig("provider", "https://provider.example/v1", "model", "secret")],
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(LLMUnavailable, match="provider: HTTP 400") as exc:
+        gateway.chat([ChatMessage("user", "hello")])
+    assert "private provider error detail" not in str(exc.value)
+    assert "secret" not in str(exc.value)
