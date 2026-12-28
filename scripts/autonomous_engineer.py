@@ -8,7 +8,11 @@ import sys
 from pathlib import Path
 
 from quanta.llm import ChatMessage, LLMGateway, LLMUnavailable
-from scripts.patch_guard import validate_patch
+try:
+    from scripts.patch_guard import validate_patch
+except ModuleNotFoundError:
+    # Direct script execution places scripts/ on sys.path, not the repo root.
+    from patch_guard import validate_patch
 
 ROOT = Path.cwd()
 # Keep input plus reserved output under an 8,000 tokens-per-minute free tier.
