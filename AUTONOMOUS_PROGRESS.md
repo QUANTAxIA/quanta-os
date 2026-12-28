@@ -1,12 +1,16 @@
 # Autonomous Engineering Progress
 
-This file is the persistent handoff between autonomous runs. The agent appends newest work at the top.
+Persistent handoff between autonomous runs. Append newest verified work at the top.
 
 ## Current state
-- GitHub Actions CI: latest checked runs passed Ruff, strict mypy, and pytest.
-- Autonomous engineering workflow and backlog are being established.
-- Each run should complete one bounded backlog task, run all mandatory quality gates, and commit only validated changes.
-- Owner intervention is reserved for secrets/credentials, destructive actions, infrastructure spending, or unresolved architecture/safety decisions.
+- Core CI quality gates are Ruff, strict mypy, and pytest.
+- Autonomous workflow now routes model requests through Quanta's provider gateway, not an OpenAI-only Codex Action.
+- Engineering tasks are proposed as unified diffs; git apply checks applicability and quality gates must pass before commit.
+- Gateway supports Gemini, Groq, OpenRouter, and local Ollama endpoints; missing credentials are skipped and failures fall through.
+- Free API keys and a persistent Ollama runner are infrastructure prerequisites. No keys are stored in source.
+- The workflow gracefully skips agent execution if no cloud credentials or self-hosted runner are configured.
 
 ## Run log
-- 2026-12-27: Initial autonomous workflow, engineering charter, persistent backlog, and progress checkpoint created. Next: P0 manifest integrity signing.
+- 2026-12-28: Added provider-neutral LLM gateway, ordered failover/cooldown, secret-safe health reporting, unit tests, and setup documentation.
+- 2026-12-28: Replaced OpenAI Codex Action dependency in autonomous workflow with a bounded diff-based engineering runner using the gateway; added pre-commit quality gates and optional self-hosted runner support.
+- Next: run CI, configure at least one free-tier provider secret or a self-hosted Ollama runner, then verify a complete autonomous cycle.
