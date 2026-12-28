@@ -46,10 +46,10 @@ def providers_from_env() -> list[ProviderConfig]:
     """Build an ordered provider pool; absent credentials are skipped."""
     providers: list[ProviderConfig] = []
     definitions = (
-        ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY", "gemini-2.5-flash", False),
-        ("groq", "https://api.groq.com/openai/v1/", "GROQ_API_KEY", "llama-3.3-70b-versatile", False),
+        ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY", "gemini-3.8-flash", False),
+        ("groq", "https://api.groq.com/openai/v1/", "GROQ_API_KEY", "openai/gpt-oss-120b", False),
         ("openrouter", "https://openrouter.ai/api/v1/", "OPENROUTER_API_KEY", "openrouter/free", False),
-        ("ollama", os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1/"), "OLLAMA_API_KEY", os.getenv("OLLAMA_MODEL", "qwen2.5-coder:7b"), True),
+        ("ollama", os.getenv("OLLAMA_BASE_URL") or "http://127.0.0.1:11434/v1/", "OLLAMA_API_KEY", os.getenv("OLLAMA_MODEL") or "qwen2.5-coder:7b", True),
     )
     for name, base_url, key_env, model, local in definitions:
         key = os.getenv(key_env, "")
