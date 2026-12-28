@@ -41,22 +41,21 @@ jobs:
         id: auth
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
-          if [[ -n "$GEMINI_API_KEY" || -n "$GROQ_API_KEY" || -n "$OPENROUTER_API_KEY" || "$RUNNER_LABELS" == *self-hosted* ]]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ vars.QUANTA_RUNNER }}" == *self-hosted* ]]; then
+          if [[ -n "$GEMINI_API_KEY" || -n "$GOOGLE_API_KEY" || -n "$GROQ_API_KEY" || -n "$OPENROUTER_API_KEY" || "${{ vars.QUANTA_RUNNER }}" == *self-hosted* ]]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No free-tier provider keys configured. Add GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY as Actions secrets, or configure a self-hosted runner with Ollama and QUANTA_RUNNER."
+            echo "::error::No inference provider configured. Add GEMINI_API_KEY or GOOGLE_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, or configure a self-hosted Ollama runner."
+            exit 1
           fi
 
       - name: Execute one autonomous engineering task
         if: steps.auth.outputs.configured == 'true'
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GOOGLE_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OLLAMA_BASE_URL: ${{ vars.OLLAMA_BASE_URL }}
