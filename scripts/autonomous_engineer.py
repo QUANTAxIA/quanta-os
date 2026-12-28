@@ -79,7 +79,7 @@ def main() -> int:
     if len(patch) > 120_000 or not patch.startswith("diff --git "):
         print("Rejected oversized or non-diff model output.", file=sys.stderr)
         return 3
-    changed_paths = re.findall(r"^\\+\\+\\+ b/(.+)$", patch, flags=re.MULTILINE)
+    changed_paths = re.findall(r"^\+\+\+ b/(.+)$", patch, flags=re.MULTILINE)
     allowed_roots = ("src/", "tests/", "docs/")
     allowed_files = {"README.md", "AUTONOMOUS_BACKLOG.md", "AUTONOMOUS_PROGRESS.md"}
     if not changed_paths or any(
