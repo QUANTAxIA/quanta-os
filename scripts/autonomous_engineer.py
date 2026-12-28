@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from quanta.llm import ChatMessage, LLMGateway, LLMUnavailable
+from scripts.patch_guard import validate_patch
 
 ROOT = Path.cwd()
 MAX_CONTEXT = 28_000
@@ -79,15 +80,9 @@ def main() -> int:
     if len(patch) > 120_000 or not patch.startswith("diff --git "):
         print("Rejected oversized or non-diff model output.", file=sys.stderr)
         return 3
-    changed_paths = re.findall(r"^\+\+\+ b/(.+)$", patch, flags=re.MULTILINE)
-    allowed_roots = ("src/", "tests/", "docs/")
-    allowed_files = {"README.md", "AUTONOMOUS_BACKLOG.md", "AUTONOMOUS_PROGRESS.md"}
-    if not changed_paths or any(
-        path.startswith("/") or ".." in Path(path).parts
-        or not (path.startswith(allowed_roots) or path in allowed_files)
-        for path in changed_paths
-    ):
-        print("Rejected patch touching protected or out-of-scope paths.", file=sys.stderr)
+    rejection = validate_patch(patch)
+    if rejection:
+        print(f"Rejected model patch: {rejection}", file=sys.stderr)
         return 3
     patch_path = ROOT / ".autonomous-change.patch"
     patch_path.write_text(patch + "\n", encoding="utf-8")
