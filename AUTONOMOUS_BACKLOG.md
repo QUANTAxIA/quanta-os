@@ -3,7 +3,7 @@
 The autonomous engineer takes one high-value, testable task per run, prioritizes security/correctness, and continues through this queue. Add tasks as architecture and implementation mature. Completion requires implementation, tests, and all CI quality gates.
 
 ## P0 — correctness and security
-- [ ] Sign the complete canonical Quanta device manifest with HMAC; exclude mutable telemetry only; add tamper-detection tests for specs, status, device/driver identity, region, and endpoint metadata.
+- [x] Sign the complete canonical Quanta device manifest with HMAC; exclude mutable telemetry only; add tamper-detection tests for specs, status, device/driver identity, region, and endpoint metadata.
 - [ ] Tighten IBM workload shot validation to reject booleans, fractional floats, malformed numeric strings, and non-positive values before provider connection; add boundary tests.
 - [ ] Close QBus shutdown/publish race for producers blocked on a full queue; specify and test behavior for stop-before-start and repeated start/stop.
 - [ ] Audit remote worker authentication, endpoint routing, request validation, timeout handling, and exception leakage; implement concrete gaps with regression tests.
