@@ -1,6 +1,6 @@
 # Quanta OS Autonomous Engineering Backlog
 
-The autonomous agent takes one high-value, testable task per run, prioritizes security/correctness, and continues through this queue. Add tasks as architecture and implementation mature. Completion requires implementation, tests, and all CI quality gates.
+The autonomous engineer takes one high-value, testable task per run, prioritizes security/correctness, and continues through this queue. Add tasks as architecture and implementation mature. Completion requires implementation, tests, and all CI quality gates.
 
 ## P0 — correctness and security
 - [ ] Sign the complete canonical Quanta device manifest with HMAC; exclude mutable telemetry only; add tamper-detection tests for specs, status, device/driver identity, region, and endpoint metadata.
@@ -24,4 +24,4 @@ The autonomous agent takes one high-value, testable task per run, prioritizes se
 
 ## P3 — expansion
 - [ ] Inspect project directives and phase plan; break the next unimplemented phase into small acceptance-tested backlog tasks and implement the first safe task autonomously.
-- [ ] Add a roadmap review task to identify missing core features, risks, test coverage gaps, and prioritized implementation tasks; persist discoveries in this backlog.
+- [ ] Add a roadmap review task to identify missing core features, risks, test coverage gaps, and prioritized implementation tasks.
