@@ -33,6 +33,7 @@ class QuantaEventBus:
     def __init__(self, max_queue_size: int = 10_000) -> None:
         self._subscribers: dict[str, list[EventHandler]] = defaultdict(list)
         self._queue: asyncio.Queue[QBusEvent] = asyncio.Queue(maxsize=max_queue_size)
+        self._publish_lock = asyncio.Lock()
         self._running = False
         self._stopping = False
         self._dispatch_task: asyncio.Task[None] | None = None
@@ -50,9 +51,13 @@ class QuantaEventBus:
 
     async def publish(self, event: QBusEvent) -> None:
         """Publish an event, applying queue backpressure and rejecting shutdown races."""
-        if self._stopping:
-            raise RuntimeError("QBus is stopping and no longer accepts new events")
-        await self._queue.put(event)
+        # Serialize admission with shutdown. A producer blocked by backpressure
+        # holds this lock until its event is enqueued, so stop() cannot race past
+        # a pending publish and leave accepted work stranded behind queue.join().
+        async with self._publish_lock:
+            if self._stopping:
+                raise RuntimeError("QBus is stopping and no longer accepts new events")
+            await self._queue.put(event)
 
     async def start(self) -> None:
         if self._running:
@@ -63,7 +68,8 @@ class QuantaEventBus:
 
     async def stop(self) -> None:
         """Stop accepting events, drain queued work, then cancel the idle dispatcher."""
-        self._stopping = True
+        async with self._publish_lock:
+            self._stopping = True
         if self._dispatch_task is not None and self._running:
             await self._queue.join()
             self._running = False
@@ -72,6 +78,7 @@ class QuantaEventBus:
                 await self._dispatch_task
             except asyncio.CancelledError:
                 pass
+        self._dispatch_task = None
 
     async def _dispatch_loop(self) -> None:
         while self._running:
