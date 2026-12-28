@@ -1,0 +1,134 @@
+"""Free-first, provider-neutral chat gateway with bounded failover.
+
+Provider/model availability and free quotas are controlled upstream. This module
+never silently routes to a paid provider: only configured endpoints are eligible.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+
+@dataclass(frozen=True, slots=True)
+class ChatMessage:
+    role: str
+    content: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderConfig:
+    name: str
+    base_url: str
+    model: str
+    api_key: str
+    enabled: bool = True
+    local: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class LLMResponse:
+    content: str
+    provider: str
+    model: str
+    attempts: int
+
+
+class LLMUnavailable(RuntimeError):
+    """Raised when no configured provider can complete a request."""
+
+
+def providers_from_env() -> list[ProviderConfig]:
+    """Build an ordered provider pool; absent credentials are skipped."""
+    providers: list[ProviderConfig] = []
+    definitions = (
+        ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY", "gemini-2.5-flash", False),
+        ("groq", "https://api.groq.com/openai/v1/", "GROQ_API_KEY", "llama-3.3-70b-versatile", False),
+        ("openrouter", "https://openrouter.ai/api/v1/", "OPENROUTER_API_KEY", "openrouter/free", False),
+        ("ollama", os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1/"), "OLLAMA_API_KEY", os.getenv("OLLAMA_MODEL", "qwen2.5-coder:7b"), True),
+    )
+    for name, base_url, key_env, model, local in definitions:
+        key = os.getenv(key_env, "")
+        if local and not key:
+            key = "local"
+        if key:
+            providers.append(ProviderConfig(name, base_url, model, key, True, local))
+    return providers
+
+
+class LLMGateway:
+    """Ordered OpenAI-compatible endpoint pool with timeout/error failover."""
+
+    def __init__(
+        self,
+        providers: list[ProviderConfig] | None = None,
+        timeout: float = 45.0,
+        max_attempts_per_provider: int = 1,
+        cooldown_seconds: float = 30.0,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.providers = providers if providers is not None else providers_from_env()
+        self.timeout = timeout
+        self.max_attempts_per_provider = max(1, max_attempts_per_provider)
+        self.cooldown_seconds = cooldown_seconds
+        self._cooldown: dict[str, float] = {}
+        self._transport = transport
+
+    def health(self) -> dict[str, Any]:
+        """Report configured providers without exposing secrets."""
+        now = time.monotonic()
+        return {
+            "configured": len(self.providers),
+            "providers": [
+                {"name": p.name, "model": p.model, "local": p.local,
+                 "cooling_down": self._cooldown.get(p.name, 0) > now}
+                for p in self.providers
+            ],
+        }
+
+    def chat(self, messages: list[ChatMessage], *, temperature: float = 0.2,
+             max_tokens: int = 4096) -> LLMResponse:
+        if not messages:
+            raise ValueError("messages must not be empty")
+        failures: list[str] = []
+        attempts = 0
+        now = time.monotonic()
+        eligible = [p for p in self.providers if p.enabled and self._cooldown.get(p.name, 0) <= now]
+        # If every configured endpoint is cooling down, probe in priority order
+        # rather than stalling until a later workflow run.
+        if not eligible:
+            eligible = [p for p in self.providers if p.enabled]
+        for provider in eligible:
+            for _ in range(self.max_attempts_per_provider):
+                attempts += 1
+                try:
+                    with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+                        response = client.post(
+                            provider.base_url.rstrip("/") + "/chat/completions",
+                            headers={"Authorization": f"Bearer {provider.api_key}", "Content-Type": "application/json"},
+                            json={"model": provider.model,
+                                  "messages": [{"role": m.role, "content": m.content} for m in messages],
+                                  "temperature": temperature, "max_tokens": max_tokens},
+                        )
+                    if response.status_code in (401, 403, 404, 429) or response.status_code >= 500:
+                        self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                        failures.append(f"{provider.name}: HTTP {response.status_code}")
+                        break
+                    response.raise_for_status()
+                    data = response.json()
+                    content = data["choices"][0]["message"]["content"]
+                    if not isinstance(content, str) or not content.strip():
+                        failures.append(f"{provider.name}: empty response")
+                        self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                        break
+                    return LLMResponse(content, provider.name, provider.model, attempts)
+                except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+                    self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                    failures.append(f"{provider.name}: {type(exc).__name__}")
+                    break
+        detail = "; ".join(failures) if failures else "no providers configured"
+        raise LLMUnavailable(f"All LLM providers failed ({detail})")
