@@ -126,6 +126,10 @@ class LLMGateway:
                         self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                         break
                     return LLMResponse(content, provider.name, provider.model, attempts)
+                except httpx.HTTPStatusError as exc:
+                    self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                    failures.append(f"{provider.name}: HTTP {exc.response.status_code}")
+                    break
                 except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
                     self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                     failures.append(f"{provider.name}: {type(exc).__name__}")
