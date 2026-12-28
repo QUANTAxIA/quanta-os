@@ -16,7 +16,9 @@ concurrency:
 jobs:
   engineer:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # Set repository variable QUANTA_RUNNER to a registered self-hosted runner
+    # label for persistent Ollama inference. Default is a GitHub-hosted runner.
+    runs-on: ${{ vars.QUANTA_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - name: Checkout main
@@ -35,40 +37,41 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
-      - name: Verify API credential
+      - name: Check inference pool configuration
         id: auth
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
-          if [[ -z "$OPENAI_API_KEY" ]]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::OPENAI_API_KEY repository secret is missing; agent execution is skipped. Configure it in Settings > Secrets and variables > Actions."
-          else
+          if [[ -n "$GEMINI_API_KEY" || -n "$GROQ_API_KEY" || -n "$OPENROUTER_API_KEY" || "$RUNNER_LABELS" == *self-hosted* ]]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ vars.QUANTA_RUNNER }}" == *self-hosted* ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No free-tier provider keys configured. Add GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY as Actions secrets, or configure a self-hosted runner with Ollama and QUANTA_RUNNER."
           fi
 
-      - name: Execute next autonomous engineering task
-        id: agent
+      - name: Execute one autonomous engineering task
         if: steps.auth.outputs.configured == 'true'
-        uses: openai/codex-action@v1
-        with:
-          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
-          prompt-file: .github/codex/AUTONOMOUS_ENGINEER.md
-          sandbox: workspace-write
-          output-file: autonomous-result.md
-          codex-args: '["--ephemeral"]'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OLLAMA_BASE_URL: ${{ vars.OLLAMA_BASE_URL }}
+          OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL }}
+        run: python scripts/autonomous_engineer.py
 
       - name: Run mandatory quality gates
         if: steps.auth.outputs.configured == 'true'
         run: |
-          ruff check src tests
+          ruff check src tests scripts
           mypy --strict src
           pytest -q
 
       - name: Commit validated progression
         if: steps.auth.outputs.configured == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "quanta-autonomous-engineer[bot]"
           git config user.email "quanta-autonomous-engineer[bot]@users.noreply.github.com"
@@ -85,8 +88,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: autonomous-engineering-report-${{ github.run_number }}
-          path: |
-            autonomous-result.md
-            AUTONOMOUS_PROGRESS.md
+          path: AUTONOMOUS_PROGRESS.md
           if-no-files-found: ignore
           retention-days: 30
