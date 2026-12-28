@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from quanta.llm import ChatMessage, LLMGateway, LLMUnavailable
+
 try:
     from scripts.patch_guard import validate_patch
 except ModuleNotFoundError:
