@@ -11,6 +11,7 @@ Persistent handoff between autonomous runs. Append newest verified work at the t
 - The workflow gracefully skips agent execution if no cloud credentials or self-hosted runner are configured.
 
 ## Run log
+- 2026-12-28: Hardware registry now HMAC-signs deterministic canonical JSON of the full manifest, covering identity, location, device/driver/endpoint metadata, status, and specs while excluding mutable telemetry and the signature field. Added tamper tests for each protected field group and telemetry-exclusion coverage. CI pending.
 - 2026-12-28: Added provider-neutral LLM gateway, ordered failover/cooldown, secret-safe health reporting, unit tests, and setup documentation.
 - 2026-12-28: Replaced OpenAI Codex Action dependency in autonomous workflow with a bounded diff-based engineering runner using the gateway; added pre-commit quality gates and optional self-hosted runner support.
 - Next: run CI, configure at least one free-tier provider secret or a self-hosted Ollama runner, then verify a complete autonomous cycle.
