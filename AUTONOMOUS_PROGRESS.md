@@ -11,6 +11,7 @@ Persistent handoff between autonomous runs. Append newest verified work at the t
 - The workflow gracefully skips agent execution if no cloud credentials or self-hosted runner are configured.
 
 ## Run log
+- 2026-12-28: Improved LLM failover diagnostics: provider HTTP failures now report sanitized status codes (e.g. HTTP 400/429/503) rather than generic HTTPStatusError, without exposing response bodies or credentials. Added regression coverage. The last autonomous run still cannot infer because configured endpoints returned Gemini 503 and Groq HTTP failure; Ollama is not installed on GitHub-hosted runner. CI pending.
 - 2026-12-28: Closed QBus shutdown/publish race by serializing publish admission with shutdown under an asyncio lock; shutdown now waits for any backpressured publish before draining accepted events. Added blocked-producer, stop-before-start, and repeated lifecycle regression tests. CI pending.
 - 2026-12-28: Hardware registry now HMAC-signs deterministic canonical JSON of the full manifest, covering identity, location, device/driver/endpoint metadata, status, and specs while excluding mutable telemetry and the signature field. Added tamper tests for each protected field group and telemetry-exclusion coverage. CI pending.
 - 2026-12-28: Added provider-neutral LLM gateway, ordered failover/cooldown, secret-safe health reporting, unit tests, and setup documentation.
