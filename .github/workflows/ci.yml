@@ -18,7 +18,7 @@ jobs:
         shell: bash
         run: |
           if [[ -d src/quanta && -d tests ]]; then
-            ruff check src tests
+            ruff check src tests scripts
             mypy --strict src
             pytest -q
           else
