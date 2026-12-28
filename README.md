@@ -10,14 +10,20 @@
 - **Hardware abstraction layer (HAL)** — backend contracts and driver boundaries for IBM Quantum and remote workers.
 - **Agent services** — agent identity and directory, federated coordination, and multi-tier memory fabric.
 - **Swarm kernel** — coordination primitives for multi-agent execution.
-- **LLM routing** — provider abstraction and routing layer for language-model services.
+- **LLM gateway** — vendor-neutral free-first provider routing, failover, and local Ollama support.
 - **MCP gateway** — integration boundary for Model Context Protocol tools and plugins.
 - **Quantum IR and transpilation** — intermediate representation and compiler pathway for quantum workflows.
 - **Developer interface** — command-line entry point and unit test suite.
 
-## Repository status
+## Autonomous engineering
 
-The source package is organized under `src/quanta/`. Work is staged in phases, with interfaces and integrations being developed incrementally. Treat functionality as experimental until the associated tests, backend credentials, and end-to-end checks have been run.
+The scheduled GitHub Actions workflow attempts one bounded backlog task every 15 minutes, applies a model-generated unified diff, and commits only if Ruff, strict mypy, and pytest all pass. It uses Quanta's provider gateway rather than requiring the OpenAI Codex action.
+
+Configure one or more GitHub Actions secrets: `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY`. The gateway tries providers in order and skips missing credentials. Free quotas and model availability are provider-controlled; all cloud inference may still exhaust or rate-limit. No paid provider is enabled.
+
+For keyless local inference, install Ollama and pull a suitable model on a persistent self-hosted GitHub runner. Set repository variable `QUANTA_RUNNER` to that runner's label, plus optional `OLLAMA_BASE_URL` and `OLLAMA_MODEL`. Secure the runner and endpoint; do not expose local inference publicly. A GitHub-hosted runner's localhost is ephemeral and cannot access your personal computer.
+
+See [autonomous LLM setup](docs/llm-autonomy.md), [engineering backlog](AUTONOMOUS_BACKLOG.md), and [autonomous progress](AUTONOMOUS_PROGRESS.md).
 
 ## Development
 
@@ -27,9 +33,9 @@ Python 3.11+ is intended.
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
-ruff check .
-mypy src
-pytest
+ruff check src tests scripts
+mypy --strict src
+pytest -q
 ```
 
 On Windows, activate the virtual environment with `.venv\\Scripts\\activate`.
@@ -39,7 +45,7 @@ On Windows, activate the virtual environment with `.venv\\Scripts\\activate`.
 - Real backend integrations should fail clearly when unavailable; do not silently substitute fake hardware.
 - Keep provider-specific behavior behind HAL and service interfaces.
 - Make execution, credentials, and external side effects explicit.
-- Validate changes with linting, type checking, and tests before merging.
+- Validate changes with linting, type checking, and tests before merge or autonomous commit.
 
 ## Roadmap
 
