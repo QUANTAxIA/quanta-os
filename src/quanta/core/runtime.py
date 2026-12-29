@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 from enum import Enum
 from typing import Any
 
@@ -137,6 +138,46 @@ class QuantaKernelRuntime:
             )
         )
         return result
+
+
+    async def health_check(
+        self, *, timeout_seconds: float = 10.0, max_concurrency: int = 16
+    ) -> dict[str, Any]:
+        """Probe registered devices with bounded parallelism and secret-safe result summaries."""
+        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError("Health probe timeout must be finite and positive.")
+        if max_concurrency < 1:
+            raise ValueError("Health probe concurrency must be at least 1.")
+        semaphore = asyncio.Semaphore(max_concurrency)
+
+        async def probe(manifest: QuantaDeviceManifest) -> dict[str, str]:
+            driver = self._drivers.get(manifest.internal_driver_id)
+            if driver is None:
+                return {"status": "UNAVAILABLE", "reason": "driver_not_registered"}
+            if not self.registry.verify_manifest(manifest):
+                return {"status": "INVALID_MANIFEST", "reason": "signature_check_failed"}
+            async with semaphore:
+                try:
+                    response = await asyncio.wait_for(
+                        driver.health_probe(manifest), timeout=timeout_seconds
+                    )
+                except TimeoutError:
+                    return {"status": "TIMEOUT"}
+                except Exception as exc:  # noqa: BLE001 - health probe errors become status data
+                    return {"status": "PROBE_ERROR", "error_type": type(exc).__name__}
+            return {"status": "ONLINE", "telemetry_fields": ",".join(sorted(response))}
+
+        manifests = self.registry.list_devices()
+        results = await asyncio.gather(*(probe(manifest) for manifest in manifests))
+        hardware = {
+            manifest.serial_number: result for manifest, result in zip(manifests, results)
+        }
+        snapshot = self.health()
+        snapshot["hardware"] = hardware
+        snapshot["hardware_status"] = (
+            "ONLINE" if all(item["status"] == "ONLINE" for item in results) else "DEGRADED"
+        )
+        return snapshot
 
     @property
     def state(self) -> RuntimeState:
