@@ -11,13 +11,13 @@ from rich.table import Table
 
 from quanta.agents.directory import SwarmDirectory
 from quanta.agents.identity import AgentGuild, mint_agent_identity
-from quanta.llm import LLMGateway
 from quanta.core.registry import (
     ClassicalComputeSpecs,
     DeviceClass,
     QuantaHardwareRegistry,
     QuantumSpecs,
 )
+from quanta.llm import LLMGateway
 
 app = typer.Typer(help="Quanta Software-Defined Hybrid Quantum-Classical OS Shell")
 console = Console()
