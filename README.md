@@ -6,7 +6,7 @@
 
 ## Current architecture
 
-- **Core runtime** — asynchronous message bus with bounded backpressure, wildcard routing, lifecycle health, and handler-error counters; concurrent-safe component registry, typed runtime exceptions, and a kernel runtime coordinating discovery, lifecycle, and signed-manifest HAL dispatch.
+- **Core runtime** — asynchronous message bus with bounded backpressure, wildcard routing, lifecycle health, and handler-error counters; concurrent-safe component registry, typed runtime exceptions, and a kernel runtime coordinating discovery, lifecycle, signed-manifest HAL dispatch, and bounded live hardware health probes with safe degraded-state reporting.
 - **Hardware abstraction layer (HAL)** — backend contracts and driver boundaries for IBM Quantum and remote workers.
 - **Agent services** — HMAC-verifiable identity manifests, guild directory with concurrent-safe updates, federated coordination, and multi-tier memory fabric with optional local SQLite persistence for episodic records and peer-approved skills.
 - **Swarm kernel** — coordination primitives for multi-agent execution.
