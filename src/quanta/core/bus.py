@@ -31,6 +31,8 @@ class QuantaEventBus:
     """In-process lock-free pub/sub bus with wildcard topic routing and backpressure queues."""
 
     def __init__(self, max_queue_size: int = 10_000) -> None:
+        if max_queue_size < 1:
+            raise ValueError("QBus max_queue_size must be at least 1.")
         self._subscribers: dict[str, list[EventHandler]] = defaultdict(list)
         self._queue: asyncio.Queue[QBusEvent] = asyncio.Queue(maxsize=max_queue_size)
         self._publish_lock = asyncio.Lock()
@@ -38,11 +40,10 @@ class QuantaEventBus:
         self._stopping = False
         self._dispatch_task: asyncio.Task[None] | None = None
         self._processed_count = 0
+        self._handler_error_count = 0
 
     def subscribe(self, topic_prefix: str, handler: EventHandler) -> None:
-        """Register an async subscriber for an exact topic or prefix ending in '*'."""
-        self._subscribers[topic_prefix].append(handler)
-
+NaN
     def unsubscribe(self, topic_prefix: str, handler: EventHandler) -> None:
         if topic_prefix in self._subscribers:
             self._subscribers[topic_prefix] = [
@@ -93,13 +94,27 @@ class QuantaEventBus:
                         matched_handlers.extend(handlers)
 
                 if matched_handlers:
-                    await asyncio.gather(
+                    results = await asyncio.gather(
                         *(handler(event) for handler in matched_handlers),
                         return_exceptions=True,
+                    )
+                    self._handler_error_count += sum(
+                        isinstance(result, BaseException) for result in results
                     )
                 self._processed_count += 1
             finally:
                 self._queue.task_done()
+
+    @property
+    def health(self) -> dict[str, bool | int]:
+        """Expose current lifecycle and queue state without external side effects."""
+        return {
+            "running": self._running,
+            "stopping": self._stopping,
+            "queued_events": self._queue.qsize(),
+            "processed_events": self._processed_count,
+            "handler_errors": self._handler_error_count,
+        }
 
     @property
     def stats(self) -> dict[str, int]:
@@ -107,4 +122,5 @@ class QuantaEventBus:
             "queued_events": self._queue.qsize(),
             "processed_events": self._processed_count,
             "topic_subscriptions": sum(len(v) for v in self._subscribers.values()),
+            "handler_errors": self._handler_error_count,
         }
