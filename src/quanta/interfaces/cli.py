@@ -21,9 +21,9 @@ from quanta.core.registry import (
     QuantumSpecs,
 )
 from quanta.core.runtime import QuantaKernelRuntime
+from quanta.hal.base import QuantaHardwareDriver
 from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
 from quanta.hal.drivers.remote_worker import RemoteComputeNodeDriver
-from quanta.hal.base import QuantaHardwareDriver
 from quanta.llm import LLMGateway
 
 app = typer.Typer(help="Quanta Software-Defined Hybrid Quantum-Classical OS Shell")
