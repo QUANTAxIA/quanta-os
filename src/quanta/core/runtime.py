@@ -7,6 +7,7 @@ import math
 from enum import Enum
 from typing import Any
 
+from quanta.agents.directory import SwarmDirectory
 from quanta.core.bus import QBusEvent, QuantaEventBus
 from quanta.core.exceptions import QuantaHardwareUnreachableError, QuantaSerializationError
 from quanta.core.registry import QuantaDeviceManifest, QuantaHardwareRegistry
@@ -30,12 +31,14 @@ class QuantaKernelRuntime:
         registry: QuantaHardwareRegistry,
         drivers: list[QuantaHardwareDriver],
         event_bus: QuantaEventBus | None = None,
+        agent_directory: SwarmDirectory | None = None,
     ) -> None:
         driver_ids = [driver.driver_id for driver in drivers]
         if len(driver_ids) != len(set(driver_ids)):
             raise ValueError("Runtime driver IDs must be unique.")
         self.registry = registry
         self.event_bus = event_bus or QuantaEventBus()
+        self.agent_directory = agent_directory
         self._drivers = {driver.driver_id: driver for driver in drivers}
         self._state = RuntimeState.STOPPED
         self._lifecycle_lock = asyncio.Lock()
@@ -194,5 +197,11 @@ class QuantaKernelRuntime:
             "registered_devices": len(self.registry.list_devices()),
             "drivers": sorted(self._drivers),
             "discovery_errors": list(self._discovery_errors),
+            "swarm_directory": {
+                "status": "AVAILABLE" if self.agent_directory is not None else "UNAVAILABLE",
+                "registered_agents": (
+                    self.agent_directory.total_agents if self.agent_directory is not None else 0
+                ),
+            },
             "event_bus": self.event_bus.health,
         }
