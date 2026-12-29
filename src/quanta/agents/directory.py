@@ -64,19 +64,20 @@ class SwarmDirectory:
 
     def summarize_topology(self, exclude_serial: str | None = None) -> str:
         """Generate a compact topological overview of peer guilds and active worker counts."""
-        lines: list[str] = [f"Total Active Cognitive Agents: {len(self._agents)}"]
-        for guild in AgentGuild:
-            serials = [
-                s for s in self._by_guild[guild]
-                if s in self._agents and self._agents[s].guild == guild and s != exclude_serial
-            ]
-            if not serials:
-                continue
-            sample_roles = sorted({self._agents[s].role_name for s in serials})[:4]
-            lines.append(
-                f"- Guild {guild.value} ({len(serials)} workers): {', '.join(sample_roles)}"
-            )
-        return "\n".join(lines)
+        with self._lock:
+            lines: list[str] = [f"Total Active Cognitive Agents: {len(self._agents)}"]
+            for guild in AgentGuild:
+                serials = [
+                    s for s in self._by_guild[guild]
+                    if s in self._agents and self._agents[s].guild == guild and s != exclude_serial
+                ]
+                if not serials:
+                    continue
+                sample_roles = sorted({self._agents[s].role_name for s in serials})[:4]
+                lines.append(
+                    f"- Guild {guild.value} ({len(serials)} workers): {', '.join(sample_roles)}"
+                )
+            return "\n".join(lines)
 
     @property
     def total_agents(self) -> int:
