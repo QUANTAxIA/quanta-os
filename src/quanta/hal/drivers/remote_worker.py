@@ -36,7 +36,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
     def _validate_endpoint(endpoint: dict[str, str]) -> dict[str, str]:
         """Reject malformed or insecure worker endpoints before sending bearer credentials."""
         url = endpoint.get("url", "").strip()
-        token = endpoint.get("auth_token", "")
+        token = endpoint.get("auth_token", "").strip()
         if not url or not token:
             raise ValueError("Remote worker endpoint requires url and auth_token.")
         parsed = urlsplit(url)
@@ -53,7 +53,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
             pass
         if parsed.scheme != "https" and not local:
             raise ValueError("Remote worker endpoints must use HTTPS except loopback development hosts.")
-        return {**endpoint, "url": url.rstrip("/")}
+        return {**endpoint, "url": url.rstrip("/"), "auth_token": token}
 
     @staticmethod
     def _inventory_devices(inventory: Any) -> list[dict[str, Any]]:
