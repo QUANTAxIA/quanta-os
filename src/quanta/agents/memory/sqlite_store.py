@@ -17,6 +17,9 @@ class SQLiteMemoryStore:
 
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
+        if self.database_path == ":memory:":
+            raise ValueError("SQLiteMemoryStore requires a file path for durable storage.")
+        Path(self.database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
         with self._connection() as connection:
             connection.execute(
