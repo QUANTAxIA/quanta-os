@@ -82,7 +82,7 @@ jobs:
         if: steps.repair.outcome == 'success'
         run: |
           set -o pipefail
-          { ruff check src tests scripts && mypy --strict src && pytest -q; } 2>&1 | tee quality-gate-repair.log
+          { ruff check src tests scripts && mypy --strict src && pytest -q && python -m build --no-isolation; } 2>&1 | tee quality-gate-repair.log
 
       - name: Commit validated progression
         if: steps.auth.outputs.configured == 'true' && (steps.quality.outcome == 'success' || steps.repaired_quality.outcome == 'success')
