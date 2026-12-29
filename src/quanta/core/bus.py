@@ -43,7 +43,16 @@ class QuantaEventBus:
         self._handler_error_count = 0
 
     def subscribe(self, topic_prefix: str, handler: EventHandler) -> None:
-NaN
+        """Register an async subscriber for an exact topic or trailing-star prefix.
+
+        Duplicate subscriptions are ignored; wildcard syntax is restricted to a
+        single trailing star so routing semantics stay deterministic.
+        """
+        if not topic_prefix or ("*" in topic_prefix and not topic_prefix.endswith("*")):
+            raise ValueError("QBus topic pattern must be non-empty with only a trailing wildcard.")
+        if handler not in self._subscribers[topic_prefix]:
+            self._subscribers[topic_prefix].append(handler)
+
     def unsubscribe(self, topic_prefix: str, handler: EventHandler) -> None:
         if topic_prefix in self._subscribers:
             self._subscribers[topic_prefix] = [
