@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import secrets
 
 import typer
 from rich.console import Console
@@ -26,7 +25,16 @@ console = Console()
 
 def _bootstrap_kernel_state() -> tuple[QuantaHardwareRegistry, SwarmDirectory]:
     secret_hex = os.getenv("QUANTA_KERNEL_SECRET")
-    secret = bytes.fromhex(secret_hex) if secret_hex else secrets.token_bytes(32)
+    if secret_hex:
+        try:
+            secret = bytes.fromhex(secret_hex)
+        except ValueError as exc:
+            raise typer.BadParameter("QUANTA_KERNEL_SECRET must be hexadecimal.") from exc
+        if len(secret) < 16:
+            raise typer.BadParameter("QUANTA_KERNEL_SECRET must decode to at least 16 bytes.")
+    else:
+        # Static demo key only for clearly labeled, non-live bootstrap examples.
+        secret = b"quanta-demo-bootstrap-key-not-production"
     registry = QuantaHardwareRegistry(kernel_secret=secret)
     directory = SwarmDirectory(kernel_secret=secret)
 
