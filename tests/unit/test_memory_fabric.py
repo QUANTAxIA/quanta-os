@@ -31,3 +31,51 @@ def test_episode_query_returns_latest_records() -> None:
         "episode-3",
         "episode-4",
     ]
+
+
+def test_sqlite_memory_survives_fabric_reconstruction(tmp_path) -> None:
+    database = tmp_path / "quanta-memory.db"
+    first = QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(database))
+    first.record_episode(episode(10))
+    capsule = SkillCapsule(
+        skill_id="skill-1",
+        author_agent_serial="agent-1",
+        guild="QOPS",
+        name="bounded-retry",
+        trigger_pattern="transient provider failure",
+        executable_procedure="retry once with backoff",
+        verified_fidelity_gain=0.1,
+        peer_approvals=2,
+    )
+    first.commit_skill_capsule(capsule)
+
+    restarted = QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(database))
+    assert [item.episode_id for item in restarted.query_episodes()] == ["episode-10"]
+    assert restarted.list_skills(guild="QOPS")[0].skill_id == "skill-1"
+
+
+def test_sqlite_memory_rejects_duplicate_episode_id(tmp_path) -> None:
+    fabric = QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(tmp_path / "memory.db"))
+    fabric.record_episode(episode(1))
+    import pytest
+
+    with pytest.raises(ValueError, match="already exists"):
+        fabric.record_episode(episode(1))
+
+
+def test_sqlite_memory_requires_peer_approval_for_skill(tmp_path) -> None:
+    fabric = QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(tmp_path / "memory.db"))
+    capsule = SkillCapsule(
+        skill_id="unverified",
+        author_agent_serial="agent-1",
+        guild="QOPS",
+        name="unverified",
+        trigger_pattern="",
+        executable_procedure="",
+        verified_fidelity_gain=0.0,
+        peer_approvals=0,
+    )
+    import pytest
+
+    with pytest.raises(ValueError, match="peer verification"):
+        fabric.commit_skill_capsule(capsule)
