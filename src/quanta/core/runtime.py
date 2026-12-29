@@ -32,12 +32,16 @@ class QuantaKernelRuntime:
         drivers: list[QuantaHardwareDriver],
         event_bus: QuantaEventBus | None = None,
         agent_directory: SwarmDirectory | None = None,
+        execution_timeout_seconds: float = 120.0,
     ) -> None:
         driver_ids = [driver.driver_id for driver in drivers]
         if len(driver_ids) != len(set(driver_ids)):
             raise ValueError("Runtime driver IDs must be unique.")
+        if not math.isfinite(execution_timeout_seconds) or execution_timeout_seconds <= 0:
+            raise ValueError("Runtime execution timeout must be finite and positive.")
         self.registry = registry
         self.event_bus = event_bus or QuantaEventBus()
+        self.execution_timeout_seconds = execution_timeout_seconds
         self.agent_directory = agent_directory
         self._drivers = {driver.driver_id: driver for driver in drivers}
         self._state = RuntimeState.STOPPED
@@ -121,7 +125,10 @@ class QuantaKernelRuntime:
             )
         )
         try:
-            result = await driver.execute_workload(registered, payload)
+            result = await asyncio.wait_for(
+                driver.execute_workload(registered, payload),
+                timeout=self.execution_timeout_seconds,
+            )
         except Exception as exc:
             await self.event_bus.publish(
                 QBusEvent(
