@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterator
 
 if TYPE_CHECKING:
     from quanta.agents.memory.fabric import EpisodicRecord, SkillCapsule
@@ -17,7 +18,7 @@ class SQLiteMemoryStore:
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
         self._lock = RLock()
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS episodes (
@@ -49,10 +50,19 @@ class SQLiteMemoryStore:
         connection.row_factory = sqlite3.Row
         return connection
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     def record_episode(self, record: EpisodicRecord) -> None:
         """Append an episode once; duplicate IDs are rejected rather than overwritten."""
         payload = record.model_dump_json()
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             try:
                 connection.execute(
                     "INSERT INTO episodes (episode_id, qbus_uri, timestamp, record_json) "
