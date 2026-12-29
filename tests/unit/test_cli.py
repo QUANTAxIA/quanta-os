@@ -80,3 +80,12 @@ def test_runtime_health_reports_no_live_devices_without_provider_config(monkeypa
     assert "Runtime state: RUNNING" in result.output
     assert "Hardware state: NO_DEVICES" in result.output
     assert "Configured drivers: none" in result.output
+
+
+def test_runtime_health_rejects_invalid_remote_worker_schema(monkeypatch) -> None:
+    monkeypatch.setenv("QUANTA_KERNEL_SECRET", "0123456789abcdef0123456789abcdef")
+    monkeypatch.delenv("IBM_QUANTUM_TOKEN", raising=False)
+    monkeypatch.setenv("QUANTA_REMOTE_WORKERS", '[{"url":123,"auth_token":"secret"}]')
+    result = runner.invoke(app, ["runtime-health"])
+    assert result.exit_code == 2
+    assert "requires string url and auth_token" in result.output
