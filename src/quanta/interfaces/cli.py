@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -159,7 +160,7 @@ def runtime_health() -> None:
     registry = QuantaHardwareRegistry(kernel_secret=secret)
     runtime = QuantaKernelRuntime(registry=registry, drivers=drivers)
 
-    async def inspect_runtime() -> dict[str, object]:
+    async def inspect_runtime() -> dict[str, Any]:
         await runtime.start()
         try:
             return await runtime.health_check(timeout_seconds=10.0, max_concurrency=8)
