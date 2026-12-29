@@ -12,8 +12,8 @@ from quanta.core.exceptions import QuantaSwarmSecurityError
 class SwarmDirectory:
     """Real-time capability registry allowing 1,000+ agents to discover peers and coordinate."""
 
-    def __init__(self, kernel_secret: bytes | None = None) -> None:
-        if kernel_secret is not None and len(kernel_secret) < 16:
+    def __init__(self, kernel_secret: bytes) -> None:
+        if len(kernel_secret) < 16:
             raise ValueError("Swarm identity verification secret must be at least 16 bytes.")
         self._kernel_secret = kernel_secret
         self._agents: dict[str, AgentIdentityManifest] = {}
@@ -21,7 +21,7 @@ class SwarmDirectory:
         self._lock = RLock()
 
     def register(self, manifest: AgentIdentityManifest) -> None:
-        if self._kernel_secret is not None and not verify_agent_identity(manifest, self._kernel_secret):
+        if not verify_agent_identity(manifest, self._kernel_secret):
             raise QuantaSwarmSecurityError(
                 f"Agent identity manifest failed verification: {manifest.agent_serial}."
             )
