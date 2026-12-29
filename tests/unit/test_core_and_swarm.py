@@ -11,6 +11,7 @@ from quanta.core.exceptions import QuantaSwarmSecurityError
 from quanta.core.registry import (
     ClassicalComputeSpecs,
     DeviceClass,
+    DeviceStatus,
     QuantaHardwareRegistry,
     QuantumSpecs,
 )
@@ -119,7 +120,7 @@ def test_manifest_signature_detects_identity_and_configuration_tampering() -> No
     )
     mutations = [
         {"region": "eu-west"},
-        {"status": "DEGRADED"},
+        {"status": DeviceStatus.DEGRADED},
         {"architecture_code": "TI"},
         {"internal_driver_id": "qhal.driver.other"},
         {"internal_endpoint_ref": "changed-endpoint"},
