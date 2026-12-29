@@ -8,6 +8,8 @@ import asyncio
 
 import pytest
 
+from quanta.agents.directory import SwarmDirectory
+from quanta.agents.identity import AgentGuild, mint_agent_identity
 from quanta.core.bus import QBusEvent, QuantaEventBus
 from quanta.core.exceptions import QuantaSerializationError
 from quanta.core.registry import (
@@ -215,3 +217,31 @@ async def test_runtime_health_check_reports_no_devices() -> None:
     assert health["hardware"] == {}
     assert health["hardware_status"] == "NO_DEVICES"
     await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_runtime_health_includes_swarm_directory_availability() -> None:
+    directory = SwarmDirectory(kernel_secret=SECRET)
+    directory.register(
+        mint_agent_identity(
+            kernel_secret=SECRET,
+            guild=AgentGuild.QOPS,
+            role_name="RuntimeMonitor",
+            specialization_domain="Kernel health",
+            instance_index=500,
+        )
+    )
+    runtime = QuantaKernelRuntime(
+        registry=QuantaHardwareRegistry(kernel_secret=SECRET),
+        drivers=[],
+        agent_directory=directory,
+    )
+    health = runtime.health()
+    assert health["swarm_directory"] == {
+        "status": "AVAILABLE",
+        "registered_agents": 1,
+    }
+    unavailable = QuantaKernelRuntime(
+        registry=QuantaHardwareRegistry(kernel_secret=SECRET), drivers=[]
+    ).health()
+    assert unavailable["swarm_directory"]["status"] == "UNAVAILABLE"
