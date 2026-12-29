@@ -175,7 +175,11 @@ class QuantaKernelRuntime:
         snapshot = self.health()
         snapshot["hardware"] = hardware
         snapshot["hardware_status"] = (
-            "ONLINE" if all(item["status"] == "ONLINE" for item in results) else "DEGRADED"
+            "NO_DEVICES"
+            if not results
+            else "ONLINE"
+            if all(item["status"] == "ONLINE" for item in results)
+            else "DEGRADED"
         )
         return snapshot
 
