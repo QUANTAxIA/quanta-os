@@ -12,9 +12,9 @@ class FederatedAdapterDelta(BaseModel):
     agent_serial: str
     guild: str
     base_round: int
-    sample_count: int = Field(..., ge=1)
+    sample_count: int = Field(..., ge=1, strict=True)
     parameter_deltas: dict[str, list[float]]
-    validation_score: float
+    validation_score: float = Field(..., ge=0.0, le=1.0)
 
 
 class FederatedSwarmAggregator:
@@ -31,7 +31,7 @@ class FederatedSwarmAggregator:
                 f"Stale federated delta from {delta.agent_serial}: "
                 f"expected round {self.current_round}, got {delta.base_round}."
             )
-        if not delta.parameter_deltas:
+        if not delta.parameter_deltas or any(not values for values in delta.parameter_deltas.values()):
             raise ValueError(f"Empty parameter delta from {delta.agent_serial}.")
         arrays = {
             key: np.asarray(values, dtype=np.float64)
