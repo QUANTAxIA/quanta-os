@@ -77,7 +77,7 @@ class SQLiteMemoryStore:
     ) -> list[EpisodicRecord]:
         if limit <= 0:
             return []
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             if qbus_uri is None:
                 rows = connection.execute(
                     "SELECT record_json FROM episodes ORDER BY rowid DESC LIMIT ?", (limit,)
