@@ -13,6 +13,8 @@ The runtime has `STOPPED`, `STARTING`, `RUNNING`, `DEGRADED`, and `STOPPING` sta
 - **Q-AIRM agent identity:** serial derivation and full identity signature are checked before secure directory registration. Directory indexes are updated under a lock.
 - **Q-MEM memory fabric:** process-local working/semantic buffers plus optional SQLite persistence for episodic records and peer-approved skill capsules. Episode IDs are append-once.
 - **LLM gateway:** ordered configured endpoints for Gemini, Groq, OpenRouter, and local Ollama; missing cloud keys are skipped, provider errors are sanitized, and no OpenAI-only dependency is required.
+- **Federated engine:** round-checked, sample-weighted FedAvg over submitted parameter deltas. It enforces matching parameter keys/shapes and finite vectors, validates sample counts and score bounds, and clears pending deltas after a successful round. Secure aggregation, differential privacy, authenticated participant enrollment, and score-based weighting are not yet implemented.
+
 
 ## HAL and external trust
 
