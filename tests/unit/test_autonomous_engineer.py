@@ -30,3 +30,14 @@ def test_prompt_is_bounded_and_keeps_files_whole(monkeypatch: pytest.MonkeyPatch
     assert len(prompt) <= engineer.MAX_PROMPT_CHARS
     source = engineer.read("src/quanta/hal/drivers/remote_worker.py")
     assert source in prompt
+
+
+def test_normalize_patch_extracts_diff_from_fenced_response() -> None:
+    output = "Here is the patch:\\n```diff\\ndiff --git a/README.md b/README.md\\n--- a/README.md\\n+++ b/README.md\\n@@ -1 +1 @@\\n-old\\n+new\\n```"
+    assert engineer.normalize_patch(output).startswith("diff --git a/README.md")
+
+
+def test_normalize_patch_leaves_non_diff_response_for_retry() -> None:
+    assert engineer.normalize_patch("I cannot safely complete this task.") == (
+        "I cannot safely complete this task."
+    )
