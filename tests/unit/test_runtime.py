@@ -25,6 +25,7 @@ class RuntimeTestDriver(QuantaHardwareDriver):
 
     def __init__(self, fail_discovery: bool = False) -> None:
         self.fail_discovery = fail_discovery
+        self.fail_execution = False
         self.executions = 0
 
     async def discover_and_register(
@@ -52,6 +53,8 @@ class RuntimeTestDriver(QuantaHardwareDriver):
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
         self.executions += 1
+        if self.fail_execution:
+            raise RuntimeError("test dispatch failed")
         return {"device_serial": manifest.serial_number, "accepted_fields": sorted(payload)}
 
     async def health_probe(self, manifest: QuantaDeviceManifest) -> dict[str, Any]:
@@ -131,3 +134,27 @@ def test_runtime_rejects_duplicate_driver_ids() -> None:
             registry=QuantaHardwareRegistry(kernel_secret=SECRET),
             drivers=[RuntimeTestDriver(), RuntimeTestDriver()],
         )
+
+
+@pytest.mark.asyncio
+async def test_runtime_emits_failure_event_and_preserves_driver_exception() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=SECRET)
+    bus = QuantaEventBus()
+    driver = RuntimeTestDriver()
+    driver.fail_execution = True
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[driver], event_bus=bus)
+    failures: list[dict[str, Any]] = []
+
+    async def observe(event: QBusEvent) -> None:
+        failures.append(event.payload)
+
+    bus.subscribe("runtime.workload.failed", observe)
+    await runtime.start()
+    manifest = registry.list_devices()[0]
+    with pytest.raises(RuntimeError, match="test dispatch failed"):
+        await runtime.execute_workload(manifest, {"task": "error-path"})
+    await bus._queue.join()
+    assert len(failures) == 1
+    assert failures[0]["error_type"] == "RuntimeError"
+    assert failures[0]["device_serial"] == manifest.serial_number
+    await runtime.stop()
