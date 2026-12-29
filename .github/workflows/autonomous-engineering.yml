@@ -63,14 +63,27 @@ jobs:
         run: python scripts/autonomous_engineer.py
 
       - name: Run mandatory quality gates
+        id: quality
         if: steps.auth.outputs.configured == 'true'
+        continue-on-error: true
         run: |
-          ruff check src tests scripts
-          mypy --strict src
-          pytest -q
+          set -o pipefail
+          { ruff check src tests scripts && mypy --strict src && pytest -q; } 2>&1 | tee quality-gate.log
+
+      - name: Repair failed candidate once
+        id: repair
+        if: steps.auth.outputs.configured == 'true' && steps.quality.outcome == 'failure'
+        run: python scripts/autonomous_engineer.py --repair
+
+      - name: Re-run mandatory quality gates after repair
+        id: repaired_quality
+        if: steps.repair.outcome == 'success'
+        run: |
+          set -o pipefail
+          { ruff check src tests scripts && mypy --strict src && pytest -q; } 2>&1 | tee quality-gate-repair.log
 
       - name: Commit validated progression
-        if: steps.auth.outputs.configured == 'true'
+        if: steps.auth.outputs.configured == 'true' && (steps.quality.outcome == 'success' || steps.repaired_quality.outcome == 'success')
         run: |
           git config user.name "quanta-autonomous-engineer[bot]"
           git config user.email "quanta-autonomous-engineer[bot]@users.noreply.github.com"
@@ -87,6 +100,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: autonomous-engineering-report-${{ github.run_number }}
-          path: AUTONOMOUS_PROGRESS.md
+          path: |
+            AUTONOMOUS_PROGRESS.md
+            quality-gate.log
+            quality-gate-repair.log
           if-no-files-found: ignore
           retention-days: 30
