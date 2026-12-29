@@ -94,7 +94,7 @@ def test_qbus_rejects_invalid_queue_capacity_and_topic_patterns() -> None:
     bus = QuantaEventBus()
     async def handler(event: QBusEvent) -> None:
         return None
-    for pattern in ("", "agent.*.ready", "*agent"):
+    for pattern in ("", "agent.*.ready", "*agent", "agent.**"):
         with pytest.raises(ValueError, match="topic pattern"):
             bus.subscribe(pattern, handler)
 
