@@ -20,7 +20,7 @@ from quanta.hal.base import QuantaHardwareDriver
 SECRET = b"0123456789abcdef0123456789abcdef"
 
 
-class TestDriver(QuantaHardwareDriver):
+class RuntimeTestDriver(QuantaHardwareDriver):
     driver_id = "qhal.driver.test.runtime.v1"
 
     def __init__(self, fail_discovery: bool = False) -> None:
@@ -62,7 +62,7 @@ class TestDriver(QuantaHardwareDriver):
 async def test_runtime_discovers_dispatches_and_emits_qbus_events() -> None:
     registry = QuantaHardwareRegistry(kernel_secret=SECRET)
     bus = QuantaEventBus()
-    driver = TestDriver()
+    driver = RuntimeTestDriver()
     runtime = QuantaKernelRuntime(registry=registry, drivers=[driver], event_bus=bus)
     observed: list[str] = []
 
@@ -86,7 +86,7 @@ async def test_runtime_discovers_dispatches_and_emits_qbus_events() -> None:
 @pytest.mark.asyncio
 async def test_runtime_rejects_tampered_device_manifest() -> None:
     registry = QuantaHardwareRegistry(kernel_secret=SECRET)
-    driver = TestDriver()
+    driver = RuntimeTestDriver()
     runtime = QuantaKernelRuntime(registry=registry, drivers=[driver])
     await runtime.start()
     manifest = registry.list_devices()[0]
@@ -100,7 +100,7 @@ async def test_runtime_rejects_tampered_device_manifest() -> None:
 @pytest.mark.asyncio
 async def test_runtime_degrades_when_provider_discovery_fails() -> None:
     registry = QuantaHardwareRegistry(kernel_secret=SECRET)
-    runtime = QuantaKernelRuntime(registry=registry, drivers=[TestDriver(fail_discovery=True)])
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[RuntimeTestDriver(fail_discovery=True)])
     assert await runtime.start() == RuntimeState.DEGRADED
     health = runtime.health()
     assert health["state"] == "DEGRADED"
@@ -111,7 +111,7 @@ async def test_runtime_degrades_when_provider_discovery_fails() -> None:
 @pytest.mark.asyncio
 async def test_runtime_requires_start_before_dispatch() -> None:
     registry = QuantaHardwareRegistry(kernel_secret=SECRET)
-    runtime = QuantaKernelRuntime(registry=registry, drivers=[TestDriver()])
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[RuntimeTestDriver()])
     manifest = (await runtime.start()).value
     assert manifest == RuntimeState.RUNNING.value
     await runtime.stop()
@@ -126,5 +126,5 @@ def test_runtime_rejects_duplicate_driver_ids() -> None:
     with pytest.raises(ValueError, match="must be unique"):
         QuantaKernelRuntime(
             registry=QuantaHardwareRegistry(kernel_secret=SECRET),
-            drivers=[TestDriver(), TestDriver()],
+            drivers=[RuntimeTestDriver(), RuntimeTestDriver()],
         )
