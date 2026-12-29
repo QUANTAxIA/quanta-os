@@ -1,0 +1,130 @@
+"""Kernel runtime lifecycle and HAL dispatch integration tests."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from quanta.core.bus import QBusEvent, QuantaEventBus
+from quanta.core.exceptions import QuantaSerializationError
+from quanta.core.registry import (
+    ClassicalComputeSpecs,
+    DeviceClass,
+    QuantaDeviceManifest,
+    QuantaHardwareRegistry,
+)
+from quanta.core.runtime import QuantaKernelRuntime, RuntimeState
+from quanta.hal.base import QuantaHardwareDriver
+
+SECRET = b"0123456789abcdef0123456789abcdef"
+
+
+class TestDriver(QuantaHardwareDriver):
+    driver_id = "qhal.driver.test.runtime.v1"
+
+    def __init__(self, fail_discovery: bool = False) -> None:
+        self.fail_discovery = fail_discovery
+        self.executions = 0
+
+    async def discover_and_register(
+        self, registry: QuantaHardwareRegistry
+    ) -> list[QuantaDeviceManifest]:
+        if self.fail_discovery:
+            raise ConnectionError("fake provider offline")
+        return [
+            registry.register_device(
+                device_class=DeviceClass.QVG,
+                architecture_code="HPR",
+                generation=1,
+                region="test-region",
+                cluster="runtime-test",
+                provider_fingerprint="runtime-test:slot-0",
+                internal_driver_id=self.driver_id,
+                internal_endpoint_ref="worker://test/slot-0",
+                classical_specs=ClassicalComputeSpecs(
+                    architecture="test-gpu", compute_units=4, memory_gb=8.0
+                ),
+            )
+        ]
+
+    async def execute_workload(
+        self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        self.executions += 1
+        return {"device_serial": manifest.serial_number, "accepted_fields": sorted(payload)}
+
+    async def health_probe(self, manifest: QuantaDeviceManifest) -> dict[str, Any]:
+        return {"healthy": True, "device_serial": manifest.serial_number}
+
+
+@pytest.mark.asyncio
+async def test_runtime_discovers_dispatches_and_emits_qbus_events() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=SECRET)
+    bus = QuantaEventBus()
+    driver = TestDriver()
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[driver], event_bus=bus)
+    observed: list[str] = []
+
+    async def observe(event: QBusEvent) -> None:
+        observed.append(event.topic)
+
+    bus.subscribe("runtime.workload.*", observe)
+    assert await runtime.start() == RuntimeState.RUNNING
+    manifest = registry.list_devices()[0]
+    result = await runtime.execute_workload(manifest, {"circuit": "test", "shots": 32})
+    await bus._queue.join()
+    assert result == {"device_serial": manifest.serial_number, "accepted_fields": ["circuit", "shots"]}
+    assert driver.executions == 1
+    assert observed == ["runtime.workload.started", "runtime.workload.completed"]
+    assert runtime.health()["registered_devices"] == 1
+    await runtime.stop()
+    await runtime.stop()
+    assert runtime.state == RuntimeState.STOPPED
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejects_tampered_device_manifest() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=SECRET)
+    driver = TestDriver()
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[driver])
+    await runtime.start()
+    manifest = registry.list_devices()[0]
+    altered = manifest.model_copy(update={"region": "attacker-region"})
+    with pytest.raises(QuantaSerializationError, match="signature or registration binding"):
+        await runtime.execute_workload(altered, {"task": "no"})
+    assert driver.executions == 0
+    await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_runtime_degrades_when_provider_discovery_fails() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=SECRET)
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[TestDriver(fail_discovery=True)])
+    assert await runtime.start() == RuntimeState.DEGRADED
+    health = runtime.health()
+    assert health["state"] == "DEGRADED"
+    assert health["discovery_errors"] == ["qhal.driver.test.runtime.v1: ConnectionError"]
+    await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_runtime_requires_start_before_dispatch() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=SECRET)
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[TestDriver()])
+    manifest = (await runtime.start()).value
+    assert manifest == RuntimeState.RUNNING.value
+    await runtime.stop()
+    with pytest.raises(RuntimeError, match="must be started"):
+        await runtime.execute_workload(
+            QuantaDeviceManifest.model_construct(serial_number="missing"),
+            {"task": "no"},
+        )
+
+
+def test_runtime_rejects_duplicate_driver_ids() -> None:
+    with pytest.raises(ValueError, match="must be unique"):
+        QuantaKernelRuntime(
+            registry=QuantaHardwareRegistry(kernel_secret=SECRET),
+            drivers=[TestDriver(), TestDriver()],
+        )
