@@ -46,3 +46,17 @@ def test_bootstrap_swarm_listing_is_explicitly_non_running() -> None:
     assert result.exit_code == 0
     assert "NOT RUNNING" in result.output
     assert "sample identities" in result.output
+
+
+def test_cli_rejects_malformed_kernel_secret(monkeypatch) -> None:
+    monkeypatch.setenv("QUANTA_KERNEL_SECRET", "not-hex")
+    result = runner.invoke(app, ["lsqdev"])
+    assert result.exit_code == 2
+    assert "must be hexadecimal" in result.output
+
+
+def test_cli_rejects_short_kernel_secret(monkeypatch) -> None:
+    monkeypatch.setenv("QUANTA_KERNEL_SECRET", "abcd")
+    result = runner.invoke(app, ["qswarm"])
+    assert result.exit_code == 2
+    assert "at least 16 bytes" in result.output
