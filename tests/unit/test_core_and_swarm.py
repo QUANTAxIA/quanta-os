@@ -144,3 +144,44 @@ def test_manifest_signature_excludes_mutable_telemetry() -> None:
     )
     altered = manifest.model_copy(update={"telemetry": {"temperature": 0.04, "queue_depth": 7}})
     assert reg.verify_manifest(altered) is True
+
+
+def test_swarm_directory_replacement_updates_guild_index() -> None:
+    directory = SwarmDirectory()
+    original = mint_agent_identity(
+        kernel_secret=SECRET,
+        guild=AgentGuild.QOPS,
+        role_name="Compiler",
+        specialization_domain="Compilation",
+        instance_index=77,
+    )
+    replacement = mint_agent_identity(
+        kernel_secret=SECRET,
+        guild=AgentGuild.RDEV,
+        role_name="Researcher",
+        specialization_domain="Simulation",
+        instance_index=77,
+    )
+    directory.register(original)
+    directory.register(replacement)
+    assert directory.total_agents == 1
+    assert directory.find_peers(guild=AgentGuild.QOPS) == []
+    assert directory.find_peers(guild=AgentGuild.RDEV)[0].agent_serial == replacement.agent_serial
+    assert "Guild QOPS" not in directory.summarize_topology()
+    assert "Guild RDEV (1 workers)" in directory.summarize_topology()
+
+
+def test_swarm_deregister_is_idempotent() -> None:
+    directory = SwarmDirectory()
+    agent = mint_agent_identity(
+        kernel_secret=SECRET,
+        guild=AgentGuild.TELEM,
+        role_name="Monitor",
+        specialization_domain="Health",
+        instance_index=78,
+    )
+    directory.register(agent)
+    directory.deregister(agent.agent_serial)
+    directory.deregister(agent.agent_serial)
+    assert directory.total_agents == 0
+    assert directory.find_peers(guild=AgentGuild.TELEM) == []
