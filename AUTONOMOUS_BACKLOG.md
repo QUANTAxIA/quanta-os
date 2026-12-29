@@ -24,7 +24,7 @@ The autonomous engineer takes one high-value, testable task per run, prioritizes
 - [x] Add live CLI runtime health discovery/probing with deterministic exit codes, secret-safe output, and remote endpoint schema validation.
 - [x] Expand CLI into actionable inspect/health/registry/swarm/runtime diagnostics with deterministic exit codes and tests. (Provider config and live runtime health are available; bootstrap registry/swarm listings are explicitly marked non-live. A live swarm roster command remains a future refinement.)
 - [x] Add end-to-end integration tests for QBus → scheduler/registry → selected driver → result/error path using isolated test doubles, without representing mocks as real hardware.
-- [ ] Add API and architecture docs for QVHR, Q-AIRM, federated engine, memory fabric, hardware abstraction, and security boundaries.
+- [x] Add API and architecture docs for QVHR, Q-AIRM, federated engine, memory fabric, hardware abstraction, and security boundaries. (See `docs/architecture.md`; gaps and non-goals are explicit.)
 - [ ] Establish reproducible packaging/build checks and dependency/security scanning in CI.
 - [ ] Review quantum IR/transpilation boundary and define executable interfaces plus explicit hardware/provider capability requirements before implementation.
 
