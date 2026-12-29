@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import ipaddress
 import json
@@ -115,6 +116,36 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
             raise ValueError("Remote workload payload exceeds the 1 MB request limit.")
         return payload
 
+
+    @staticmethod
+    async def _get_with_retry(
+        client: httpx.AsyncClient,
+        url: str,
+        headers: dict[str, str],
+        *,
+        attempts: int = 2,
+        backoff_seconds: float = 0.25,
+    ) -> httpx.Response:
+        """Retry only idempotent inventory/health GETs on transient network/server failures."""
+        if attempts < 1 or backoff_seconds < 0:
+            raise ValueError("GET retry attempts must be positive and backoff non-negative.")
+        for attempt in range(attempts):
+            try:
+                response = await client.get(url, headers=headers)
+            except httpx.HTTPError:
+                if attempt + 1 == attempts:
+                    raise
+                await asyncio.sleep(backoff_seconds * (attempt + 1))
+                continue
+            if response.status_code == 429 or response.status_code >= 500:
+                if attempt + 1 == attempts:
+                    response.raise_for_status()
+                await asyncio.sleep(backoff_seconds * (attempt + 1))
+                continue
+            response.raise_for_status()
+            return response
+        raise RuntimeError("Remote worker GET retry loop exited without a response.")
+
     async def discover_and_register(
         self, registry: QuantaHardwareRegistry
     ) -> list[QuantaDeviceManifest]:
@@ -124,8 +155,9 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                 url = ep["url"]
                 headers = {"Authorization": f"Bearer {ep['auth_token']}"}
                 try:
-                    resp = await client.get(f"{url}/v1/hardware/inventory", headers=headers)
-                    resp.raise_for_status()
+                    resp = await self._get_with_retry(
+                        client, f"{url}/v1/hardware/inventory", headers
+                    )
                 except httpx.HTTPError as exc:
                     raise QuantaHardwareUnreachableError(
                         device_serial="QVG-01-UNBOUND",
@@ -219,11 +251,11 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                 diagnostic="Worker route is not present in this driver's private route table.",
             ) from exc
         async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
+            resp = await self._get_with_retry(
+                client,
                 f"{url}/v1/hardware/health/{slot_id}",
                 headers={"Authorization": f"Bearer {token}"},
             )
-            resp.raise_for_status()
             result = resp.json()
             if not isinstance(result, dict):
                 raise TypeError("Remote worker health response must be a JSON object.")
