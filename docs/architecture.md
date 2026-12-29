@@ -22,7 +22,7 @@ The runtime has `STOPPED`, `STARTING`, `RUNNING`, `DEGRADED`, and `STOPPING` sta
 The IBM driver requires `IBM_QUANTUM_TOKEN`, optionally `IBM_QUANTUM_INSTANCE`. Provider calls use Qiskit IBM Runtime. Hardware discovery is live only when credentials and provider connectivity are available.
 
 ### Remote classical workers
-`RemoteComputeNodeDriver` accepts endpoint objects containing `url` and `auth_token`, plus optional `region` and `cluster`. HTTPS is required except loopback development addresses. URL userinfo, query strings, and fragments are rejected before bearer-token use. Inventory device classes are restricted to QVG/QVT/QVC; slot identifiers, metrics, and generations are validated. Workload payloads must be finite JSON objects up to 1 MB.
+`RemoteComputeNodeDriver` accepts endpoint objects containing `url` and `auth_token`, plus optional `region` and `cluster`. HTTPS is required except loopback development addresses. URL userinfo, query strings, and fragments are rejected before bearer-token use. Inventory device classes are restricted to QVG/QVT/QVC; slot identifiers, metrics, and generations are validated. Workload payloads must be finite JSON objects up to 1 MB. Inventory and health GETs retry transient network, 429, and 5xx failures once; authentication failures and execution POSTs are not retried to avoid duplicate jobs.
 
 The repository currently contains the client driver and runtime contract, not a production worker daemon/server implementation. A remote endpoint must implement the inventory, execute, and health routes expected by the driver. The driver does not claim a successful remote execution without a provider response.
 
