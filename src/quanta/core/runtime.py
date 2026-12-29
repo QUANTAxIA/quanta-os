@@ -6,7 +6,7 @@ import asyncio
 from enum import Enum
 from typing import Any
 
-from quanta.core.bus import QuantaEventBus
+from quanta.core.bus import QBusEvent, QuantaEventBus
 from quanta.core.exceptions import QuantaHardwareUnreachableError, QuantaSerializationError
 from quanta.core.registry import QuantaDeviceManifest, QuantaHardwareRegistry
 from quanta.hal.base import QuantaHardwareDriver
@@ -104,7 +104,39 @@ class QuantaKernelRuntime:
                 backend_provider="QuantaKernelRuntime",
                 diagnostic="No registered HAL driver owns this device manifest.",
             )
-        return await driver.execute_workload(registered, payload)
+        event_payload = {
+            "device_serial": registered.serial_number,
+            "driver_id": driver.driver_id,
+        }
+        await self.event_bus.publish(
+            QBusEvent(
+                topic="runtime.workload.started",
+                source_uri="qkernel://runtime",
+                target_uri=registered.qbus_uri,
+                payload=event_payload,
+            )
+        )
+        try:
+            result = await driver.execute_workload(registered, payload)
+        except Exception as exc:
+            await self.event_bus.publish(
+                QBusEvent(
+                    topic="runtime.workload.failed",
+                    source_uri="qkernel://runtime",
+                    target_uri=registered.qbus_uri,
+                    payload={**event_payload, "error_type": type(exc).__name__},
+                )
+            )
+            raise
+        await self.event_bus.publish(
+            QBusEvent(
+                topic="runtime.workload.completed",
+                source_uri="qkernel://runtime",
+                target_uri=registered.qbus_uri,
+                payload={**event_payload, "result_fields": sorted(result)},
+            )
+        )
+        return result
 
     @property
     def state(self) -> RuntimeState:
