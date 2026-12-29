@@ -108,6 +108,12 @@ def mint_agent_identity(
     preferred_llm_tier: str = "frontier-reasoning",
 ) -> AgentIdentityManifest:
     """Mint a cryptographically verifiable Q-AIRM manifest for a swarm worker."""
+    if len(kernel_secret) < 16:
+        raise ValueError("Agent identity signing secret must be at least 16 bytes.")
+    if isinstance(instance_index, bool) or not isinstance(instance_index, int) or instance_index < 0:
+        raise ValueError("Agent instance_index must be a non-negative integer.")
+    if not role_name.strip() or not specialization_domain.strip():
+        raise ValueError("Agent role and specialization domain must be non-empty.")
     digest = hmac.new(
         kernel_secret,
         f"{guild.value}:{role_name}:{instance_index}".encode(),
