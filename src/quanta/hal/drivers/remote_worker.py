@@ -56,18 +56,18 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
     def _inventory_devices(inventory: Any) -> list[dict[str, Any]]:
         """Validate remote inventory shape and prevent unsupported classes or malformed specs."""
         if not isinstance(inventory, dict) or not isinstance(inventory.get("devices"), list):
-            raise ValueError("Worker inventory must contain a devices list.")
+            raise TypeError("Worker inventory must contain a devices list.")
         devices = inventory["devices"]
         for item in devices:
             if not isinstance(item, dict):
-                raise ValueError("Worker inventory device entries must be objects.")
+                raise TypeError("Worker inventory device entries must be objects.")
             if item.get("device_class") not in {"QVG", "QVT", "QVC"}:
                 raise ValueError("Worker inventory contains an unsupported device class.")
             required = ("architecture", "architecture_code", "compute_units", "memory_gb", "local_slot_id")
             if any(key not in item for key in required):
                 raise ValueError("Worker inventory device is missing required fields.")
             if not isinstance(item["local_slot_id"], (str, int)) or isinstance(item["local_slot_id"], bool):
-                raise ValueError("Worker inventory local_slot_id must be a string or integer.")
+                raise TypeError("Worker inventory local_slot_id must be a string or integer.")
             if not isinstance(item["architecture"], str) or not item["architecture"].strip():
                 raise ValueError("Worker inventory architecture must be a non-empty string.")
             if not isinstance(item["architecture_code"], str) or not item["architecture_code"].strip():
@@ -158,7 +158,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
             resp.raise_for_status()
             result = resp.json()
             if not isinstance(result, dict):
-                raise ValueError("Remote worker execution response must be a JSON object.")
+                raise TypeError("Remote worker execution response must be a JSON object.")
             return result
 
     async def health_probe(self, manifest: QuantaDeviceManifest) -> dict[str, Any]:
@@ -178,5 +178,5 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
             resp.raise_for_status()
             result = resp.json()
             if not isinstance(result, dict):
-                raise ValueError("Remote worker health response must be a JSON object.")
+                raise TypeError("Remote worker health response must be a JSON object.")
             return result
