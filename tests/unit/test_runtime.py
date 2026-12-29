@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import asyncio
+
 import pytest
 
 from quanta.core.bus import QBusEvent, QuantaEventBus
@@ -26,6 +28,8 @@ class RuntimeTestDriver(QuantaHardwareDriver):
     def __init__(self, fail_discovery: bool = False) -> None:
         self.fail_discovery = fail_discovery
         self.fail_execution = False
+        self.fail_health = False
+        self.health_delay = 0.0
         self.executions = 0
 
     async def discover_and_register(
@@ -58,6 +62,10 @@ class RuntimeTestDriver(QuantaHardwareDriver):
         return {"device_serial": manifest.serial_number, "accepted_fields": sorted(payload)}
 
     async def health_probe(self, manifest: QuantaDeviceManifest) -> dict[str, Any]:
+        if self.health_delay:
+            await asyncio.sleep(self.health_delay)
+        if self.fail_health:
+            raise ConnectionError("test health probe failed")
         return {"healthy": True, "device_serial": manifest.serial_number}
 
 
@@ -157,4 +165,53 @@ async def test_runtime_emits_failure_event_and_preserves_driver_exception() -> N
     assert len(failures) == 1
     assert failures[0]["error_type"] == "RuntimeError"
     assert failures[0]["device_serial"] == manifest.serial_number
+    await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_runtime_health_check_reports_live_device_fields_without_values() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=SECRET)
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[RuntimeTestDriver()])
+    await runtime.start()
+    health = await runtime.health_check()
+    manifest = registry.list_devices()[0]
+    assert health["hardware_status"] == "ONLINE"
+    assert health["hardware"][manifest.serial_number] == {
+        "status": "ONLINE",
+        "telemetry_fields": "device_serial,healthy",
+    }
+    assert "telemetry_values" not in health["hardware"][manifest.serial_number]
+    await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_runtime_health_check_bounds_timeout_and_reports_probe_errors() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=SECRET)
+    driver = RuntimeTestDriver()
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[driver])
+    await runtime.start()
+    manifest = registry.list_devices()[0]
+    driver.health_delay = 0.05
+    timed_out = await runtime.health_check(timeout_seconds=0.001)
+    assert timed_out["hardware"][manifest.serial_number]["status"] == "TIMEOUT"
+    driver.health_delay = 0.0
+    driver.fail_health = True
+    failed = await runtime.health_check()
+    assert failed["hardware"][manifest.serial_number] == {
+        "status": "PROBE_ERROR",
+        "error_type": "ConnectionError",
+    }
+    assert failed["hardware_status"] == "DEGRADED"
+    await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_runtime_health_check_reports_no_devices() -> None:
+    runtime = QuantaKernelRuntime(
+        registry=QuantaHardwareRegistry(kernel_secret=SECRET), drivers=[]
+    )
+    await runtime.start(discover_hardware=False)
+    health = await runtime.health_check()
+    assert health["hardware"] == {}
+    assert health["hardware_status"] == "NO_DEVICES"
     await runtime.stop()
