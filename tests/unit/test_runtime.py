@@ -81,6 +81,9 @@ async def test_runtime_discovers_dispatches_and_emits_qbus_events() -> None:
     await runtime.stop()
     await runtime.stop()
     assert runtime.state == RuntimeState.STOPPED
+    assert await runtime.start() == RuntimeState.RUNNING
+    assert runtime.health()["registered_devices"] == 1
+    await runtime.stop()
 
 
 @pytest.mark.asyncio
