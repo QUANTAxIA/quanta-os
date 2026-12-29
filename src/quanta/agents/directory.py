@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from threading import RLock
 
 from quanta.agents.identity import AgentGuild, AgentIdentityManifest
 
@@ -13,18 +14,25 @@ class SwarmDirectory:
     def __init__(self) -> None:
         self._agents: dict[str, AgentIdentityManifest] = {}
         self._by_guild: dict[AgentGuild, set[str]] = defaultdict(set)
+        self._lock = RLock()
 
     def register(self, manifest: AgentIdentityManifest) -> None:
-        self._agents[manifest.agent_serial] = manifest
-        self._by_guild[manifest.guild].add(manifest.agent_serial)
+        with self._lock:
+            previous = self._agents.get(manifest.agent_serial)
+            if previous is not None and previous.guild != manifest.guild:
+                self._by_guild[previous.guild].discard(manifest.agent_serial)
+            self._agents[manifest.agent_serial] = manifest
+            self._by_guild[manifest.guild].add(manifest.agent_serial)
 
     def deregister(self, agent_serial: str) -> None:
-        manifest = self._agents.pop(agent_serial, None)
-        if manifest is not None:
-            self._by_guild[manifest.guild].discard(agent_serial)
+        with self._lock:
+            manifest = self._agents.pop(agent_serial, None)
+            if manifest is not None:
+                self._by_guild[manifest.guild].discard(agent_serial)
 
     def get(self, agent_serial: str) -> AgentIdentityManifest:
-        return self._agents[agent_serial]
+        with self._lock:
+            return self._agents[agent_serial]
 
     def find_peers(
         self,
@@ -35,11 +43,12 @@ class SwarmDirectory:
         max_queue_depth: int | None = None,
     ) -> list[AgentIdentityManifest]:
         """Discover active peer agents matching guild, specialization, hardware binding, and load."""
-        candidates = (
-            [self._agents[s] for s in self._by_guild[guild]]
-            if guild is not None
-            else list(self._agents.values())
-        )
+        with self._lock:
+            candidates = (
+                [self._agents[s] for s in self._by_guild[guild] if s in self._agents]
+                if guild is not None
+                else list(self._agents.values())
+            )
         results: list[AgentIdentityManifest] = []
         for agent in candidates:
             if domain_keyword and domain_keyword.lower() not in agent.specialization_domain.lower():
@@ -57,7 +66,10 @@ class SwarmDirectory:
         """Generate a compact topological overview of peer guilds and active worker counts."""
         lines: list[str] = [f"Total Active Cognitive Agents: {len(self._agents)}"]
         for guild in AgentGuild:
-            serials = [s for s in self._by_guild[guild] if s != exclude_serial]
+            serials = [
+                s for s in self._by_guild[guild]
+                if s in self._agents and self._agents[s].guild == guild and s != exclude_serial
+            ]
             if not serials:
                 continue
             sample_roles = sorted({self._agents[s].role_name for s in serials})[:4]
@@ -68,4 +80,5 @@ class SwarmDirectory:
 
     @property
     def total_agents(self) -> int:
-        return len(self._agents)
+        with self._lock:
+            return len(self._agents)
