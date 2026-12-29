@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -24,8 +26,57 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
     driver_id = "qhal.driver.classical.remote_worker.v1"
 
     def __init__(self, worker_endpoints: list[dict[str, str]]) -> None:
-        self._endpoints = worker_endpoints
+        self._endpoints = [self._validate_endpoint(endpoint) for endpoint in worker_endpoints]
         self._worker_routes: dict[str, tuple[str, str, str]] = {}
+
+    @staticmethod
+    def _validate_endpoint(endpoint: dict[str, str]) -> dict[str, str]:
+        """Reject malformed or insecure worker endpoints before sending bearer credentials."""
+        url = endpoint.get("url", "").strip()
+        token = endpoint.get("auth_token", "")
+        if not url or not token:
+            raise ValueError("Remote worker endpoint requires url and auth_token.")
+        parsed = urlsplit(url)
+        if parsed.scheme not in {"https", "http"} or not parsed.hostname:
+            raise ValueError("Remote worker URL must be an absolute HTTP(S) URL.")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Remote worker URL must not contain userinfo, query, or fragment.")
+        host = parsed.hostname.lower()
+        local = host == "localhost" or host.endswith(".localhost")
+        try:
+            address = ipaddress.ip_address(host)
+            local = local or address.is_loopback
+        except ValueError:
+            pass
+        if parsed.scheme != "https" and not local:
+            raise ValueError("Remote worker endpoints must use HTTPS except loopback development hosts.")
+        return {**endpoint, "url": url.rstrip("/")}
+
+    @staticmethod
+    def _inventory_devices(inventory: Any) -> list[dict[str, Any]]:
+        """Validate remote inventory shape and prevent unsupported classes or malformed specs."""
+        if not isinstance(inventory, dict) or not isinstance(inventory.get("devices"), list):
+            raise ValueError("Worker inventory must contain a devices list.")
+        devices = inventory["devices"]
+        for item in devices:
+            if not isinstance(item, dict):
+                raise ValueError("Worker inventory device entries must be objects.")
+            if item.get("device_class") not in {"QVG", "QVT", "QVC"}:
+                raise ValueError("Worker inventory contains an unsupported device class.")
+            required = ("architecture", "architecture_code", "compute_units", "memory_gb", "local_slot_id")
+            if any(key not in item for key in required):
+                raise ValueError("Worker inventory device is missing required fields.")
+            if not isinstance(item["local_slot_id"], (str, int)) or isinstance(item["local_slot_id"], bool):
+                raise ValueError("Worker inventory local_slot_id must be a string or integer.")
+            if not isinstance(item["architecture"], str) or not item["architecture"].strip():
+                raise ValueError("Worker inventory architecture must be a non-empty string.")
+            if not isinstance(item["architecture_code"], str) or not item["architecture_code"].strip():
+                raise ValueError("Worker inventory architecture_code must be a non-empty string.")
+            if isinstance(item["compute_units"], bool) or not isinstance(item["compute_units"], int) or item["compute_units"] < 1:
+                raise ValueError("Worker inventory compute_units must be a positive integer.")
+            if isinstance(item["memory_gb"], bool) or not isinstance(item["memory_gb"], (int, float)) or item["memory_gb"] <= 0:
+                raise ValueError("Worker inventory memory_gb must be positive.")
+        return devices
 
     async def discover_and_register(
         self, registry: QuantaHardwareRegistry
@@ -33,7 +84,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
         registered: list[QuantaDeviceManifest] = []
         async with httpx.AsyncClient(timeout=15.0) as client:
             for ep in self._endpoints:
-                url = ep["url"].rstrip("/")
+                url = ep["url"]
                 headers = {"Authorization": f"Bearer {ep['auth_token']}"}
                 try:
                     resp = await client.get(f"{url}/v1/hardware/inventory", headers=headers)
@@ -42,15 +93,22 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                     raise QuantaHardwareUnreachableError(
                         device_serial="QVG-01-UNBOUND",
                         backend_provider="RemoteCloudWorkerDaemon",
-                        diagnostic=f"Failed handshake with {url}: {exc}",
+                        diagnostic=f"Worker inventory handshake failed ({type(exc).__name__}).",
                     ) from exc
 
-                inventory = resp.json()
-                for item in inventory.get("devices", []):
+                try:
+                    inventory = self._inventory_devices(resp.json())
+                except (ValueError, TypeError) as exc:
+                    raise QuantaHardwareUnreachableError(
+                        device_serial="QVG-01-UNBOUND",
+                        backend_provider="RemoteCloudWorkerDaemon",
+                        diagnostic=f"Worker returned invalid inventory ({type(exc).__name__}).",
+                    ) from exc
+                for item in inventory:
                     dclass = DeviceClass(item["device_class"])
                     cspecs = ClassicalComputeSpecs(
                         architecture=item["architecture"],
-                        compute_units=int(item["compute_units"]),
+                        compute_units=item["compute_units"],
                         memory_gb=float(item["memory_gb"]),
                         peak_tflops_fp16=item.get("peak_tflops_fp16"),
                         interconnect_gbps=item.get("interconnect_gbps"),
@@ -98,7 +156,10 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                 },
             )
             resp.raise_for_status()
-            return dict(resp.json())
+            result = resp.json()
+            if not isinstance(result, dict):
+                raise ValueError("Remote worker execution response must be a JSON object.")
+            return result
 
     async def health_probe(self, manifest: QuantaDeviceManifest) -> dict[str, Any]:
         try:
@@ -115,4 +176,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                 headers={"Authorization": f"Bearer {token}"},
             )
             resp.raise_for_status()
-            return dict(resp.json())
+            result = resp.json()
+            if not isinstance(result, dict):
+                raise ValueError("Remote worker health response must be a JSON object.")
+            return result
