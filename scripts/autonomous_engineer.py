@@ -143,7 +143,7 @@ def main() -> int:
                         "system",
                         "Convert the supplied response into ONLY an applicable unified git diff for the original task. No explanation or Markdown fences. If no safe patch can be made, return exactly NO_SAFE_CHANGE.",
                     ),
-                    ChatMessage("user", "ORIGINAL TASK AND CONTEXT:\\n" + prompt + "\\n\\nPREVIOUS MODEL RESPONSE:\\n" + response.content),
+                    ChatMessage("user", "ORIGINAL TASK AND CONTEXT:\n" + prompt + "\n\nPREVIOUS MODEL RESPONSE:\n" + response.content),
                 ],
                 temperature=0.0,
                 max_tokens=MAX_OUTPUT_TOKENS,
