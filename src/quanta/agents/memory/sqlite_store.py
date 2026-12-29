@@ -6,8 +6,10 @@ import json
 import sqlite3
 from pathlib import Path
 from threading import RLock
+from typing import TYPE_CHECKING
 
-from quanta.agents.memory.fabric import EpisodicRecord, SkillCapsule
+if TYPE_CHECKING:
+    from quanta.agents.memory.fabric import EpisodicRecord, SkillCapsule
 
 
 class SQLiteMemoryStore:
@@ -77,6 +79,8 @@ class SQLiteMemoryStore:
                     "ORDER BY rowid DESC LIMIT ?",
                     (qbus_uri, limit),
                 ).fetchall()
+        from quanta.agents.memory.fabric import EpisodicRecord
+
         return [EpisodicRecord.model_validate_json(row["record_json"]) for row in reversed(rows)]
 
     def commit_skill(self, capsule: SkillCapsule) -> None:
@@ -102,4 +106,6 @@ class SQLiteMemoryStore:
                     "SELECT capsule_json FROM skills WHERE guild = ? ORDER BY skill_id",
                     (guild,),
                 ).fetchall()
+        from quanta.agents.memory.fabric import SkillCapsule
+
         return [SkillCapsule.model_validate_json(row["capsule_json"]) for row in rows]
