@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit
 
 import httpx
@@ -77,7 +77,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                 raise ValueError("Worker inventory compute_units must be a positive integer.")
             if isinstance(item["memory_gb"], bool) or not isinstance(item["memory_gb"], (int, float)) or item["memory_gb"] <= 0:
                 raise ValueError("Worker inventory memory_gb must be positive.")
-        return devices
+        return cast(list[dict[str, Any]], devices)
 
 
     @staticmethod
