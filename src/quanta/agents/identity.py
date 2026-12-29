@@ -67,6 +67,35 @@ class AgentIdentityManifest(BaseModel):
         )
 
 
+
+def verify_agent_identity(manifest: AgentIdentityManifest, kernel_secret: bytes) -> bool:
+    """Verify serial derivation, canonical agent URI, and signed role/domain identity."""
+    try:
+        prefix, guild_value, index_value, digest_value = manifest.agent_serial.split("-")
+        guild = AgentGuild(guild_value)
+        instance_index = int(index_value)
+    except (ValueError, TypeError):
+        return False
+    if prefix != "QAG" or guild != manifest.guild or instance_index < 0:
+        return False
+    expected_digest = hmac.new(
+        kernel_secret,
+        f"{guild.value}:{manifest.role_name}:{instance_index}".encode(),
+        hashlib.sha256,
+    ).hexdigest()[:4].upper()
+    if not hmac.compare_digest(expected_digest, digest_value):
+        return False
+    expected_uri = f"qagent://{guild.value.lower()}/{manifest.agent_serial}"
+    if not hmac.compare_digest(expected_uri, manifest.qagent_uri):
+        return False
+    expected_signature = hmac.new(
+        kernel_secret,
+        f"{manifest.qagent_uri}|{manifest.role_name}|{manifest.specialization_domain}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected_signature, manifest.identity_signature)
+
+
 def mint_agent_identity(
     *,
     kernel_secret: bytes,
