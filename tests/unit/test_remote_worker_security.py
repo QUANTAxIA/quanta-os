@@ -48,3 +48,58 @@ async def test_execute_requires_private_worker_route() -> None:
 
     with pytest.raises(QuantaHardwareUnreachableError, match="private route table"):
         await driver.execute_workload(manifest, {"task": "test"})  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        {"url": "http://worker.example.com", "auth_token": "secret"},
+        {"url": "https://user:pass@worker.example.com", "auth_token": "secret"},
+        {"url": "https://worker.example.com?token=leak", "auth_token": "secret"},
+        {"url": "https://worker.example.com", "auth_token": ""},
+        {"url": "/relative/path", "auth_token": "secret"},
+    ],
+)
+def test_rejects_insecure_or_malformed_worker_endpoints(endpoint: dict[str, str]) -> None:
+    with pytest.raises(ValueError):
+        RemoteComputeNodeDriver([endpoint])
+
+
+@pytest.mark.parametrize("url", ["http://localhost:8080", "http://127.0.0.1:8080"])
+def test_allows_loopback_http_for_local_development(url: str) -> None:
+    driver = RemoteComputeNodeDriver([{"url": url, "auth_token": "dev-token"}])
+    assert driver._endpoints[0]["url"] == url
+
+
+def test_inventory_rejects_qpu_devices_from_classical_worker() -> None:
+    with pytest.raises(ValueError, match="unsupported device class"):
+        RemoteComputeNodeDriver._inventory_devices(
+            {"devices": [{"device_class": "QPU"}]}
+        )
+
+
+def test_inventory_rejects_missing_or_invalid_specs() -> None:
+    with pytest.raises(ValueError, match="missing required fields"):
+        RemoteComputeNodeDriver._inventory_devices({"devices": [{"device_class": "QVG"}]})
+    invalid = {
+        "device_class": "QVG",
+        "architecture": "GPU",
+        "architecture_code": "HPR",
+        "compute_units": True,
+        "memory_gb": 16,
+        "local_slot_id": 0,
+    }
+    with pytest.raises(ValueError, match="positive integer"):
+        RemoteComputeNodeDriver._inventory_devices({"devices": [invalid]})
+
+
+def test_inventory_accepts_valid_classical_worker() -> None:
+    valid = {
+        "device_class": "QVG",
+        "architecture": "GPU",
+        "architecture_code": "HPR",
+        "compute_units": 8,
+        "memory_gb": 16.0,
+        "local_slot_id": "slot-0",
+    }
+    assert RemoteComputeNodeDriver._inventory_devices({"devices": [valid]}) == [valid]
