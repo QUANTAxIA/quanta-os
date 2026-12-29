@@ -48,7 +48,7 @@ class QuantaEventBus:
         Duplicate subscriptions are ignored; wildcard syntax is restricted to a
         single trailing star so routing semantics stay deterministic.
         """
-        if not topic_prefix or ("*" in topic_prefix and not topic_prefix.endswith("*")):
+        if not topic_prefix or topic_prefix.count("*") > 1 or ("*" in topic_prefix and not topic_prefix.endswith("*")):
             raise ValueError("QBus topic pattern must be non-empty with only a trailing wildcard.")
         if handler not in self._subscribers[topic_prefix]:
             self._subscribers[topic_prefix].append(handler)
