@@ -70,7 +70,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          { ruff check src tests scripts && mypy --strict src && pytest -q; } 2>&1 | tee quality-gate.log
+          { ruff check src tests scripts && mypy --strict src && pytest -q && python -m build --no-isolation; } 2>&1 | tee quality-gate.log
 
       - name: Repair failed candidate once
         id: repair
