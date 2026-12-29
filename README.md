@@ -26,6 +26,11 @@ For keyless local inference, install Ollama and pull a suitable model on a persi
 See [autonomous LLM setup](docs/llm-autonomy.md), [engineering backlog](AUTONOMOUS_BACKLOG.md), and [autonomous progress](AUTONOMOUS_PROGRESS.md).
 
 
+
+## Live runtime health CLI
+
+`quanta-sh runtime-health` loads configured provider drivers, discovers real hardware, verifies registry signatures, and runs bounded health probes. It requires a hex-encoded kernel signing secret (`QUANTA_KERNEL_SECRET`). IBM Quantum discovery is enabled when `IBM_QUANTUM_TOKEN` is set. Remote worker endpoints can be supplied as a JSON array in `QUANTA_REMOTE_WORKERS`, with each object containing `url` and `auth_token` plus optional `region`/`cluster`. Provider secrets are never printed. A no-provider run reports `NO_DEVICES` and exits nonzero rather than showing bootstrap samples as live resources.
+
 ## Durable agent memory
 
 The memory fabric can persist episodic records and peer-approved skill capsules to a local SQLite database while keeping working context and semantic-edge buffers process-local:
