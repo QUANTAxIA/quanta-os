@@ -15,7 +15,7 @@ The autonomous engineer takes one high-value, testable task per run, prioritizes
 - [x] Add optional SQLite durability for episodic memory and peer-approved skill capsules, with duplicate episode protection and restart tests.
 - [x] Enforce HMAC Q-AIRM identity verification on secure directory registration and reject weak secrets/invalid serial indexes; add tamper tests.
 - [x] Validate federated sample counts, score range, and finite/non-empty parameter vectors before aggregation.
-- [ ] Add structured health/status reporting for QBus, registry, hardware drivers, remote workers, and swarm directory with explicit unavailable/degraded states. (CLI provider configuration snapshot exists; live runtime health remains open.)
+- [x] Add structured health/status reporting for QBus, registry, hardware drivers, remote workers, and swarm directory with explicit unavailable/degraded states. (Runtime health includes bounded live probes, safe telemetry field summaries, and explicit timeout/error/no-device states.)
 - [ ] Add timeout, retry, cancellation, and bounded-backpressure policies to provider and remote execution paths; test cancellation and timeout behavior.
 - [ ] Add configuration validation and startup diagnostics for missing/invalid provider credentials and unsupported device capabilities.
 - [ ] Add lifecycle tests covering start, partial failure, cleanup, restart, and resource leaks across core runtime components. (SQLite memory reload/connection lifecycle covered; runtime-wide lifecycle remains open.)
