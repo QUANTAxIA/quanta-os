@@ -98,10 +98,10 @@ def normalize_patch(output: str) -> str:
     start = text.find("diff --git ")
     if start >= 0:
         text = text[start:]
-    lines = text.splitlines()
-    if lines and lines[-1].strip() == chr(96) * 3:
-        lines = lines[:-1]
-    return "\n".join(lines).strip()
+    text = text.strip()
+    if text.endswith(chr(96) * 3):
+        text = text[:-3].rstrip()
+    return text
 
 
 def main() -> int:
