@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from quanta.agents.directory import SwarmDirectory
 from quanta.agents.federated.engine import FederatedAdapterDelta, FederatedSwarmAggregator
 from quanta.agents.identity import AgentGuild, mint_agent_identity, verify_agent_identity
