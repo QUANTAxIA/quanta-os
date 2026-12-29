@@ -38,6 +38,8 @@ memory = QuantaMemoryFabric(qvm_serial="QVM-LOCAL", database_path="./quanta-memo
 
 The database is created on first use. Episode IDs are unique and duplicate writes fail rather than silently overwrite history. Skill capsules require at least one peer approval before persistence. This is local persistence; distributed replication and encryption-at-rest are not yet implemented.
 
+The CLI's `lsqdev` and `qswarm` commands render seeded example manifests/identities for inspection. They are explicitly labeled as bootstrap samples, not live hardware or running agents; live discovery requires provider setup and driver execution.
+
 ## Development
 
 Python 3.11+ is intended.
