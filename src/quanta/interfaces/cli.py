@@ -23,6 +23,7 @@ from quanta.core.registry import (
 from quanta.core.runtime import QuantaKernelRuntime
 from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
 from quanta.hal.drivers.remote_worker import RemoteComputeNodeDriver
+from quanta.hal.base import QuantaHardwareDriver
 from quanta.llm import LLMGateway
 
 app = typer.Typer(help="Quanta Software-Defined Hybrid Quantum-Classical OS Shell")
@@ -141,7 +142,7 @@ def runtime_health() -> None:
     if len(secret) < 16:
         raise typer.BadParameter("QUANTA_KERNEL_SECRET must decode to at least 16 bytes.")
 
-    drivers = []
+    drivers: list[QuantaHardwareDriver] = []
     if os.getenv("IBM_QUANTUM_TOKEN"):
         drivers.append(IBMQuantumQPUDriver())
     worker_config = os.getenv("QUANTA_REMOTE_WORKERS")
