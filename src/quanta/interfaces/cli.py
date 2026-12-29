@@ -11,6 +11,7 @@ from rich.table import Table
 
 from quanta.agents.directory import SwarmDirectory
 from quanta.agents.identity import AgentGuild, mint_agent_identity
+from quanta.llm import LLMGateway
 from quanta.core.registry import (
     ClassicalComputeSpecs,
     DeviceClass,
@@ -85,6 +86,28 @@ def _bootstrap_kernel_state() -> tuple[QuantaHardwareRegistry, SwarmDirectory]:
             idx += 1
 
     return registry, directory
+
+
+
+@app.command("llm-health")
+def llm_health() -> None:
+    """Show configured inference providers without revealing credentials or making API calls."""
+    health = LLMGateway().health()
+    table = Table(title="Quanta LLM Provider Configuration (local snapshot)")
+    table.add_column("Provider", style="bold cyan")
+    table.add_column("Model")
+    table.add_column("Local")
+    table.add_column("Cooldown")
+    for provider in health["providers"]:
+        table.add_row(
+            str(provider["name"]),
+            str(provider["model"]),
+            "yes" if provider["local"] else "no",
+            "active" if provider["cooling_down"] else "clear",
+        )
+    console.print(table)
+    if not health["configured"]:
+        console.print("[yellow]No inference providers configured.[/yellow]")
 
 
 @app.command()
