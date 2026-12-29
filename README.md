@@ -8,7 +8,7 @@
 
 - **Core runtime** — asynchronous message bus, component registry, and typed runtime exceptions.
 - **Hardware abstraction layer (HAL)** — backend contracts and driver boundaries for IBM Quantum and remote workers.
-- **Agent services** — agent identity and directory, federated coordination, and multi-tier memory fabric with optional local SQLite persistence for episodic records and peer-approved skills.
+- **Agent services** — HMAC-verifiable identity manifests, guild directory with concurrent-safe updates, federated coordination, and multi-tier memory fabric with optional local SQLite persistence for episodic records and peer-approved skills.
 - **Swarm kernel** — coordination primitives for multi-agent execution.
 - **LLM gateway** — vendor-neutral free-first provider routing, failover, and local Ollama support.
 - **MCP gateway** — integration boundary for Model Context Protocol tools and plugins.
