@@ -6,17 +6,17 @@ The autonomous engineer takes one high-value, testable task per run, prioritizes
 - [x] Sign the complete canonical Quanta device manifest with HMAC; exclude mutable telemetry only; add tamper-detection tests for specs, status, device/driver identity, region, and endpoint metadata.
 - [x] Tighten IBM workload shot validation to reject booleans, fractional floats, malformed numeric strings, and non-positive values before provider connection; add boundary tests.
 - [x] Close QBus shutdown/publish race for producers blocked on a full queue; specify and test behavior for stop-before-start and repeated start/stop.
-- [ ] Audit remote worker authentication, endpoint routing, request validation, timeout handling, and exception leakage; implement concrete gaps with regression tests.
-- [ ] Audit registry serial allocation and concurrent registration for uniqueness and atomicity; add async/concurrency tests.
+- [x] Audit remote worker authentication, endpoint routing, request validation, timeout handling, and exception leakage; implement concrete gaps with regression tests.
+- [x] Audit registry serial allocation and concurrent registration for uniqueness and atomicity; add concurrency tests.
 
 ## P1 — runtime resilience
-- [ ] Add structured health/status reporting for QBus, registry, hardware drivers, remote workers, and swarm directory with explicit unavailable/degraded states.
+- [ ] Add structured health/status reporting for QBus, registry, hardware drivers, remote workers, and swarm directory with explicit unavailable/degraded states. (CLI provider configuration snapshot exists; live runtime health remains open.)
 - [ ] Add timeout, retry, cancellation, and bounded-backpressure policies to provider and remote execution paths; test cancellation and timeout behavior.
 - [ ] Add configuration validation and startup diagnostics for missing/invalid provider credentials and unsupported device capabilities.
-- [ ] Add lifecycle tests covering start, partial failure, cleanup, restart, and resource leaks across core runtime components.
+- [ ] Add lifecycle tests covering start, partial failure, cleanup, restart, and resource leaks across core runtime components. (SQLite memory reload/connection lifecycle covered; runtime-wide lifecycle remains open.)
 
 ## P2 — architecture and usability
-- [ ] Expand CLI into actionable inspect/health/registry/swarm/runtime diagnostics with deterministic exit codes and tests.
+- [ ] Expand CLI into actionable inspect/health/registry/swarm/runtime diagnostics with deterministic exit codes and tests. (Provider configuration and clearly labeled bootstrap listings are implemented; live runtime diagnostics remain open.)
 - [ ] Add end-to-end integration tests for QBus → scheduler/registry → selected driver → result/error path using isolated test doubles, without representing mocks as real hardware.
 - [ ] Add API and architecture docs for QVHR, Q-AIRM, federated engine, memory fabric, hardware abstraction, and security boundaries.
 - [ ] Establish reproducible packaging/build checks and dependency/security scanning in CI.
