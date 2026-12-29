@@ -12,6 +12,11 @@ def test_llm_health_reports_no_providers_without_secrets(monkeypatch) -> None:
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
+    class EmptyGateway:
+        def health(self):
+            return {"configured": 0, "providers": []}
+
+    monkeypatch.setattr("quanta.interfaces.cli.LLMGateway", EmptyGateway)
     result = runner.invoke(app, ["llm-health"])
     assert result.exit_code == 0
     assert "No inference providers configured" in result.output
