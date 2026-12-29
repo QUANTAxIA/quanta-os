@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import math
+import re
 from typing import Any, cast
 from urllib.parse import urlsplit
 
@@ -71,12 +73,32 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                 raise TypeError("Worker inventory local_slot_id must be a string or integer.")
             if not isinstance(item["architecture"], str) or not item["architecture"].strip():
                 raise ValueError("Worker inventory architecture must be a non-empty string.")
-            if not isinstance(item["architecture_code"], str) or not item["architecture_code"].strip():
-                raise ValueError("Worker inventory architecture_code must be a non-empty string.")
+            if not isinstance(item["architecture_code"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{2,6}", item["architecture_code"]):
+                raise ValueError("Worker inventory architecture_code must be 2-6 safe characters.")
+            slot = str(item["local_slot_id"])
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slot):
+                raise ValueError("Worker inventory local_slot_id contains unsafe path characters.")
+            generation = item.get("generation", 1)
+            if isinstance(generation, bool) or not isinstance(generation, int) or not 1 <= generation <= 99:
+                raise ValueError("Worker inventory generation must be an integer from 1 to 99.")
             if isinstance(item["compute_units"], bool) or not isinstance(item["compute_units"], int) or item["compute_units"] < 1:
                 raise ValueError("Worker inventory compute_units must be a positive integer.")
-            if isinstance(item["memory_gb"], bool) or not isinstance(item["memory_gb"], (int, float)) or item["memory_gb"] <= 0:
-                raise ValueError("Worker inventory memory_gb must be positive.")
+            if (
+                isinstance(item["memory_gb"], bool)
+                or not isinstance(item["memory_gb"], (int, float))
+                or not math.isfinite(item["memory_gb"])
+                or item["memory_gb"] <= 0
+            ):
+                raise ValueError("Worker inventory memory_gb must be finite and positive.")
+            for field in ("peak_tflops_fp16", "interconnect_gbps"):
+                value = item.get(field)
+                if value is not None and (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or value <= 0
+                ):
+                    raise ValueError(f"Worker inventory {field} must be finite and positive.")
         return cast(list[dict[str, Any]], devices)
 
 
