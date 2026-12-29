@@ -103,3 +103,20 @@ def test_inventory_accepts_valid_classical_worker() -> None:
         "local_slot_id": "slot-0",
     }
     assert RemoteComputeNodeDriver._inventory_devices({"devices": [valid]}) == [valid]
+
+
+def test_remote_payload_rejects_non_object_and_non_finite_values() -> None:
+    with pytest.raises(TypeError, match="JSON object"):
+        RemoteComputeNodeDriver._validate_payload(["not", "an", "object"])
+    with pytest.raises(ValueError, match="finite JSON"):
+        RemoteComputeNodeDriver._validate_payload({"weight": float("nan")})
+
+
+def test_remote_payload_rejects_oversized_requests() -> None:
+    with pytest.raises(ValueError, match="1 MB"):
+        RemoteComputeNodeDriver._validate_payload({"input": "x" * 1_000_001})
+
+
+def test_remote_payload_accepts_valid_json() -> None:
+    payload = {"circuit": "OPENQASM 3;", "shots": 1024, "options": {"optimize": True}}
+    assert RemoteComputeNodeDriver._validate_payload(payload) == payload
