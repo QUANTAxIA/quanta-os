@@ -1,0 +1,29 @@
+"""Command-line diagnostics tests."""
+
+from typer.testing import CliRunner
+
+from quanta.interfaces.cli import app
+
+runner = CliRunner()
+
+
+def test_llm_health_reports_no_providers_without_secrets(monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
+    result = runner.invoke(app, ["llm-health"])
+    assert result.exit_code == 0
+    assert "No inference providers configured" in result.output
+
+
+def test_llm_health_reports_configured_provider_without_token(monkeypatch) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "test-secret-token")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
+    result = runner.invoke(app, ["llm-health"])
+    assert result.exit_code == 0
+    assert "groq" in result.output
+    assert "openai/gpt-oss-120b" in result.output
+    assert "test-secret-token" not in result.output
