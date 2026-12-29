@@ -5,18 +5,26 @@ from __future__ import annotations
 from collections import defaultdict
 from threading import RLock
 
-from quanta.agents.identity import AgentGuild, AgentIdentityManifest
+from quanta.agents.identity import AgentGuild, AgentIdentityManifest, verify_agent_identity
+from quanta.core.exceptions import QuantaSwarmSecurityError
 
 
 class SwarmDirectory:
     """Real-time capability registry allowing 1,000+ agents to discover peers and coordinate."""
 
-    def __init__(self) -> None:
+    def __init__(self, kernel_secret: bytes | None = None) -> None:
+        if kernel_secret is not None and len(kernel_secret) < 16:
+            raise ValueError("Swarm identity verification secret must be at least 16 bytes.")
+        self._kernel_secret = kernel_secret
         self._agents: dict[str, AgentIdentityManifest] = {}
         self._by_guild: dict[AgentGuild, set[str]] = defaultdict(set)
         self._lock = RLock()
 
     def register(self, manifest: AgentIdentityManifest) -> None:
+        if self._kernel_secret is not None and not verify_agent_identity(manifest, self._kernel_secret):
+            raise QuantaSwarmSecurityError(
+                f"Agent identity manifest failed verification: {manifest.agent_serial}."
+            )
         with self._lock:
             previous = self._agents.get(manifest.agent_serial)
             if previous is not None and previous.guild != manifest.guild:
