@@ -1,0 +1,121 @@
+"""Quanta kernel runtime lifecycle and HAL dispatch orchestration."""
+
+from __future__ import annotations
+
+import asyncio
+from enum import Enum
+from typing import Any
+
+from quanta.core.bus import QuantaEventBus
+from quanta.core.exceptions import QuantaHardwareUnreachableError, QuantaSerializationError
+from quanta.core.registry import QuantaDeviceManifest, QuantaHardwareRegistry
+from quanta.hal.base import QuantaHardwareDriver
+
+
+class RuntimeState(str, Enum):
+    STOPPED = "STOPPED"
+    STARTING = "STARTING"
+    RUNNING = "RUNNING"
+    DEGRADED = "DEGRADED"
+    STOPPING = "STOPPING"
+
+
+class QuantaKernelRuntime:
+    """Owns bus lifecycle, provider discovery, signed device checks, and HAL dispatch."""
+
+    def __init__(
+        self,
+        *,
+        registry: QuantaHardwareRegistry,
+        drivers: list[QuantaHardwareDriver],
+        event_bus: QuantaEventBus | None = None,
+    ) -> None:
+        driver_ids = [driver.driver_id for driver in drivers]
+        if len(driver_ids) != len(set(driver_ids)):
+            raise ValueError("Runtime driver IDs must be unique.")
+        self.registry = registry
+        self.event_bus = event_bus or QuantaEventBus()
+        self._drivers = {driver.driver_id: driver for driver in drivers}
+        self._state = RuntimeState.STOPPED
+        self._lifecycle_lock = asyncio.Lock()
+        self._discovery_errors: list[str] = []
+
+    async def start(self, *, discover_hardware: bool = True) -> RuntimeState:
+        """Start QBus and optionally discover providers; failures leave a usable degraded runtime."""
+        async with self._lifecycle_lock:
+            if self._state in {RuntimeState.RUNNING, RuntimeState.DEGRADED}:
+                return self._state
+            self._state = RuntimeState.STARTING
+            self._discovery_errors.clear()
+            try:
+                await self.event_bus.start()
+                if discover_hardware:
+                    for driver in self._drivers.values():
+                        try:
+                            await driver.discover_and_register(self.registry)
+                        except Exception as exc:
+                            self._discovery_errors.append(
+                                f"{driver.driver_id}: {type(exc).__name__}"
+                            )
+                self._state = (
+                    RuntimeState.DEGRADED if self._discovery_errors else RuntimeState.RUNNING
+                )
+                return self._state
+            except Exception:
+                self._state = RuntimeState.STOPPED
+                await self.event_bus.stop()
+                raise
+
+    async def stop(self) -> None:
+        """Drain QBus and transition to STOPPED; safe to call repeatedly."""
+        async with self._lifecycle_lock:
+            if self._state == RuntimeState.STOPPED:
+                return
+            self._state = RuntimeState.STOPPING
+            try:
+                await self.event_bus.stop()
+            finally:
+                self._state = RuntimeState.STOPPED
+
+    async def execute_workload(
+        self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Dispatch only a registered, signed manifest through its owning HAL driver."""
+        if self._state not in {RuntimeState.RUNNING, RuntimeState.DEGRADED}:
+            raise RuntimeError("Quanta runtime must be started before workload dispatch.")
+        try:
+            registered = self.registry.get_by_serial(manifest.serial_number)
+        except KeyError as exc:
+            raise QuantaHardwareUnreachableError(
+                device_serial=manifest.serial_number,
+                backend_provider="QuantaKernelRuntime",
+                diagnostic="Device manifest is not registered in this runtime.",
+            ) from exc
+        if not self.registry.verify_manifest(manifest) or (
+            registered.manifest_signature != manifest.manifest_signature
+        ):
+            raise QuantaSerializationError(
+                f"Device manifest signature or registration binding failed: {manifest.serial_number}."
+            )
+        driver = self._drivers.get(manifest.internal_driver_id)
+        if driver is None:
+            raise QuantaHardwareUnreachableError(
+                device_serial=manifest.serial_number,
+                backend_provider="QuantaKernelRuntime",
+                diagnostic="No registered HAL driver owns this device manifest.",
+            )
+        return await driver.execute_workload(registered, payload)
+
+    @property
+    def state(self) -> RuntimeState:
+        return self._state
+
+    def health(self) -> dict[str, Any]:
+        """Return a secret-free runtime snapshot for CLI, service health, and tests."""
+        return {
+            "state": self._state.value,
+            "registered_devices": len(self.registry.list_devices()),
+            "drivers": sorted(self._drivers),
+            "discovery_errors": list(self._discovery_errors),
+            "event_bus": self.event_bus.health,
+        }
