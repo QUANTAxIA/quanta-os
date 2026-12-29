@@ -25,6 +25,19 @@ For keyless local inference, install Ollama and pull a suitable model on a persi
 
 See [autonomous LLM setup](docs/llm-autonomy.md), [engineering backlog](AUTONOMOUS_BACKLOG.md), and [autonomous progress](AUTONOMOUS_PROGRESS.md).
 
+
+## Durable agent memory
+
+The memory fabric can persist episodic records and peer-approved skill capsules to a local SQLite database while keeping working context and semantic-edge buffers process-local:
+
+```python
+from quanta.agents.memory.fabric import QuantaMemoryFabric
+
+memory = QuantaMemoryFabric(qvm_serial="QVM-LOCAL", database_path="./quanta-memory.db")
+```
+
+The database is created on first use. Episode IDs are unique and duplicate writes fail rather than silently overwrite history. Skill capsules require at least one peer approval before persistence. This is local persistence; distributed replication and encryption-at-rest are not yet implemented.
+
 ## Development
 
 Python 3.11+ is intended.
