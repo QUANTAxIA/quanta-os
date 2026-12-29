@@ -104,10 +104,72 @@ def normalize_patch(output: str) -> str:
     return text
 
 
+
+def repair_candidate(tracked: list[str]) -> int:
+    """Ask the configured model for one minimal patch correcting a failed quality gate."""
+    failure_log = read("quality-gate.log")
+    if not failure_log.strip():
+        print("No quality-gate log available for repair.", file=sys.stderr)
+        return 2
+    context = build_prompt(tracked)
+    if context is None:
+        context = "No unchecked backlog task is available. Repair the current candidate only."
+    repair_prompt = (
+        "The repository already contains a candidate patch, but mandatory quality gates failed. "
+        "Do NOT implement a new feature or change the backlog. Fix only the reported failures "
+        "with the smallest safe unified diff. Preserve the existing candidate work. Return ONLY "
+        "a unified git diff or exactly NO_SAFE_CHANGE.\n\nCURRENT REPOSITORY CONTEXT:\n"
+        + context
+        + "\n\nQUALITY GATE FAILURE LOG (latest 6,000 characters):\n"
+        + failure_log[-6_000:]
+    )
+    try:
+        response = LLMGateway().chat(
+            [
+                ChatMessage(
+                    "system",
+                    "Output only a minimal applicable unified diff or NO_SAFE_CHANGE. No prose or fences.",
+                ),
+                ChatMessage("user", repair_prompt),
+            ],
+            temperature=0.0,
+            max_tokens=MAX_OUTPUT_TOKENS,
+        )
+    except LLMUnavailable as exc:
+        print(f"Autonomous repair provider pool unavailable: {exc}", file=sys.stderr)
+        return 2
+    patch = normalize_patch(response.content)
+    print(f"Repair provider: {response.provider}; model: {response.model}")
+    if patch == "NO_SAFE_CHANGE":
+        print("Agent declined to repair the failed candidate.")
+        return 0
+    if len(patch) > 120_000 or not patch.startswith("diff --git "):
+        print("Rejected non-diff or oversized repair output.", file=sys.stderr)
+        return 3
+    rejection = validate_patch(patch)
+    if rejection:
+        print(f"Rejected repair patch: {rejection}", file=sys.stderr)
+        return 3
+    patch_path = ROOT / ".autonomous-repair.patch"
+    patch_path.write_text(patch + "\n", encoding="utf-8")
+    try:
+        subprocess.run(["git", "apply", "--check", str(patch_path)], check=True)
+        subprocess.run(["git", "apply", str(patch_path)], check=True)
+    except subprocess.CalledProcessError:
+        print("Repair diff was not applicable; candidate remains unchanged.", file=sys.stderr)
+        return 3
+    finally:
+        patch_path.unlink(missing_ok=True)
+    print("One repair patch applied; quality gates must pass before commit.")
+    return 0
+
+
 def main() -> int:
     tracked = subprocess.run(
         ["git", "ls-files", "src", "tests"], check=True, capture_output=True, text=True
     ).stdout.splitlines()
+    if len(sys.argv) > 1 and sys.argv[1] == "--repair":
+        return repair_candidate(tracked)
     prompt = build_prompt(tracked)
     if prompt is None:
         print("No unchecked backlog item.")
