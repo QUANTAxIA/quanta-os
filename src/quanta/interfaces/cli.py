@@ -14,6 +14,7 @@ from quanta.agents.identity import AgentGuild, mint_agent_identity
 from quanta.core.registry import (
     ClassicalComputeSpecs,
     DeviceClass,
+    DeviceStatus,
     QuantaHardwareRegistry,
     QuantumSpecs,
 )
@@ -38,6 +39,7 @@ def _bootstrap_kernel_state() -> tuple[QuantaHardwareRegistry, SwarmDirectory]:
         provider_fingerprint="bootstrap:primary-sc-qpu",
         internal_driver_id="qhal.driver.quantum.superconducting.v1",
         internal_endpoint_ref="unattached-awaiting-live-token",
+        status=DeviceStatus.UNREACHABLE,
         quantum_specs=QuantumSpecs(
             architecture="SC",
             qubit_count=156,
@@ -56,6 +58,7 @@ def _bootstrap_kernel_state() -> tuple[QuantaHardwareRegistry, SwarmDirectory]:
         provider_fingerprint="bootstrap:primary-qvg-node",
         internal_driver_id="qhal.driver.classical.remote_worker.v1",
         internal_endpoint_ref="unattached-awaiting-worker-tunnel",
+        status=DeviceStatus.UNREACHABLE,
         classical_specs=ClassicalComputeSpecs(
             architecture="Quanta-Tensor-HPR",
             compute_units=132,
@@ -114,7 +117,7 @@ def llm_health() -> None:
 def lsqdev() -> None:
     """List all serialized Quanta Virtual Hardware Devices (Q-HAL)."""
     registry, _ = _bootstrap_kernel_state()
-    table = Table(title="Quanta Virtual Hardware Registry (QVHR)")
+    table = Table(title="Quanta Virtual Hardware Registry — Bootstrap Examples (NOT LIVE)")
     table.add_column("Serial", style="bold cyan")
     table.add_column("Class", style="magenta")
     table.add_column("qbus URI", style="green")
@@ -137,7 +140,7 @@ def lsqdev() -> None:
 def qswarm() -> None:
     """Inspect active cognitive agent guilds and swarm self-awareness topology."""
     _, directory = _bootstrap_kernel_state()
-    console.print(f"[bold cyan]Active Cognitive Swarm Topology[/bold cyan] ({directory.total_agents} workers)\n")
+    console.print(f"[bold cyan]Seeded Cognitive Agent Topology (NOT RUNNING)[/bold cyan] ({directory.total_agents} sample identities)\n")
     console.print(directory.summarize_topology())
 
 
