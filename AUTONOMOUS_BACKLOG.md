@@ -21,7 +21,7 @@ The autonomous engineer takes one high-value, testable task per run, prioritizes
 
 ## P2 — architecture and usability
 - [ ] Expand CLI into actionable inspect/health/registry/swarm/runtime diagnostics with deterministic exit codes and tests. (Provider configuration and clearly labeled bootstrap listings are implemented; live runtime diagnostics remain open.)
-- [ ] Add end-to-end integration tests for QBus → scheduler/registry → selected driver → result/error path using isolated test doubles, without representing mocks as real hardware.
+- [x] Add end-to-end integration tests for QBus → scheduler/registry → selected driver → result/error path using isolated test doubles, without representing mocks as real hardware.
 - [ ] Add API and architecture docs for QVHR, Q-AIRM, federated engine, memory fabric, hardware abstraction, and security boundaries.
 - [ ] Establish reproducible packaging/build checks and dependency/security scanning in CI.
 - [ ] Review quantum IR/transpilation boundary and define executable interfaces plus explicit hardware/provider capability requirements before implementation.
