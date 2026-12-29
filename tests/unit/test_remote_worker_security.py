@@ -57,6 +57,7 @@ async def test_execute_requires_private_worker_route() -> None:
         {"url": "https://user:pass@worker.example.com", "auth_token": "secret"},
         {"url": "https://worker.example.com?token=leak", "auth_token": "secret"},
         {"url": "https://worker.example.com", "auth_token": ""},
+        {"url": "https://worker.example.com", "auth_token": "   "},
         {"url": "/relative/path", "auth_token": "secret"},
     ],
 )
