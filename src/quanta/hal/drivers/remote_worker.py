@@ -153,7 +153,11 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
         payload = self._validate_payload(payload)
-        if manifest.internal_driver_id != self.driver_id or manifest.device_class not in {DeviceClass.QVG, DeviceClass.QVT, DeviceClass.QVC}:
+        if manifest.internal_driver_id != self.driver_id or manifest.device_class not in {
+            DeviceClass.QVG,
+            DeviceClass.QVT,
+            DeviceClass.QVC,
+        }:
             raise QuantaHardwareUnreachableError(
                 device_serial=manifest.serial_number,
                 backend_provider="RemoteCloudWorkerDaemon",
