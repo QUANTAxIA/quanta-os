@@ -10,6 +10,9 @@ The autonomous engineer takes one high-value, testable task per run, prioritizes
 - [x] Audit registry serial allocation and concurrent registration for uniqueness and atomicity; add concurrency tests.
 
 ## P1 — runtime resilience
+- [x] Add optional SQLite durability for episodic memory and peer-approved skill capsules, with duplicate episode protection and restart tests.
+- [ ] Enforce HMAC Q-AIRM identity verification on secure directory registration and reject weak secrets/invalid serial indexes; add tamper tests.
+- [ ] Validate federated sample counts, score range, and finite/non-empty parameter vectors before aggregation.
 - [ ] Add structured health/status reporting for QBus, registry, hardware drivers, remote workers, and swarm directory with explicit unavailable/degraded states. (CLI provider configuration snapshot exists; live runtime health remains open.)
 - [ ] Add timeout, retry, cancellation, and bounded-backpressure policies to provider and remote execution paths; test cancellation and timeout behavior.
 - [ ] Add configuration validation and startup diagnostics for missing/invalid provider credentials and unsupported device capabilities.
