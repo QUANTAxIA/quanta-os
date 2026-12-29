@@ -8,12 +8,12 @@
 
 - **Core runtime** — asynchronous message bus, component registry, and typed runtime exceptions.
 - **Hardware abstraction layer (HAL)** — backend contracts and driver boundaries for IBM Quantum and remote workers.
-- **Agent services** — agent identity and directory, federated coordination, and multi-tier memory fabric.
+- **Agent services** — agent identity and directory, federated coordination, and multi-tier memory fabric with optional local SQLite persistence for episodic records and peer-approved skills.
 - **Swarm kernel** — coordination primitives for multi-agent execution.
 - **LLM gateway** — vendor-neutral free-first provider routing, failover, and local Ollama support.
 - **MCP gateway** — integration boundary for Model Context Protocol tools and plugins.
 - **Quantum IR and transpilation** — intermediate representation and compiler pathway for quantum workflows.
-- **Developer interface** — command-line entry point and unit test suite.
+- **Developer interface** — command-line entry point, provider configuration inspection (`quanta-sh llm-health`), and unit test suite.
 
 ## Autonomous engineering
 
@@ -42,7 +42,7 @@ On Windows, activate the virtual environment with `.venv\\Scripts\\activate`.
 
 ## Principles
 
-- Real backend integrations should fail clearly when unavailable; do not silently substitute fake hardware.
+- - Real backend integrations should fail clearly when unavailable; do not silently substitute fake hardware.
 - Keep provider-specific behavior behind HAL and service interfaces.
 - Make execution, credentials, and external side effects explicit.
 - Validate changes with linting, type checking, and tests before merge or autonomous commit.
