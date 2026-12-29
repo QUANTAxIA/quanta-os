@@ -21,6 +21,7 @@ The autonomous engineer takes one high-value, testable task per run, prioritizes
 - [ ] Add lifecycle tests covering start, partial failure, cleanup, restart, and resource leaks across core runtime components. (SQLite memory reload/connection lifecycle covered; runtime-wide lifecycle remains open.)
 
 ## P2 — architecture and usability
+- [ ] Add live CLI runtime health discovery/probing with deterministic exit codes, secret-safe output, and remote endpoint schema validation.
 - [ ] Expand CLI into actionable inspect/health/registry/swarm/runtime diagnostics with deterministic exit codes and tests. (Provider configuration and clearly labeled bootstrap listings are implemented; live runtime diagnostics remain open.)
 - [x] Add end-to-end integration tests for QBus → scheduler/registry → selected driver → result/error path using isolated test doubles, without representing mocks as real hardware.
 - [ ] Add API and architecture docs for QVHR, Q-AIRM, federated engine, memory fabric, hardware abstraction, and security boundaries.
