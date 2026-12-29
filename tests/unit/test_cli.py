@@ -32,3 +32,10 @@ def test_llm_health_reports_configured_provider_without_token(monkeypatch) -> No
     assert "groq" in result.output
     assert "openai/gpt-oss-120b" in result.output
     assert "test-secret-token" not in result.output
+
+
+def test_bootstrap_hardware_listing_is_explicitly_non_live() -> None:
+    result = runner.invoke(app, ["lsqdev"])
+    assert result.exit_code == 0
+    assert "NOT LIVE" in result.output
+    assert "UNREACHABLE" in result.output
