@@ -64,15 +64,10 @@ async def test_remote_get_retries_transient_connection_failure() -> None:
     assert calls == 2
 
 
-def test_remote_get_retry_configuration_is_bounded() -> None:
-    with pytest.raises(ValueError, match="attempts must be positive"):
-        # Client is unused because validation occurs before the first request.
-        import asyncio
-
-        async def call() -> None:
-            async with httpx.AsyncClient() as client:
-                await RemoteComputeNodeDriver._get_with_retry(
-                    client, "https://worker.example", {}, attempts=0
-                )
-
-        asyncio.run(call())
+@pytest.mark.asyncio
+async def test_remote_get_retry_configuration_is_bounded() -> None:
+    async with httpx.AsyncClient() as client:
+        with pytest.raises(ValueError, match="attempts must be positive"):
+            await RemoteComputeNodeDriver._get_with_retry(
+                client, "https://worker.example", {}, attempts=0
+            )
