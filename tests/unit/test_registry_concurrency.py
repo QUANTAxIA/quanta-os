@@ -10,7 +10,9 @@ from quanta.core.registry import ClassicalComputeSpecs, DeviceClass, QuantaHardw
 SECRET = b"0123456789abcdef0123456789abcdef"
 
 
-def register(registry: QuantaHardwareRegistry, fingerprint: str) -> str:
+def register(
+    registry: QuantaHardwareRegistry, fingerprint: str, endpoint_ref: str | None = None
+) -> str:
     manifest = registry.register_device(
         device_class=DeviceClass.QVG,
         architecture_code="HPR",
@@ -19,7 +21,7 @@ def register(registry: QuantaHardwareRegistry, fingerprint: str) -> str:
         cluster="worker-pool",
         provider_fingerprint=fingerprint,
         internal_driver_id="qhal.driver.classical.remote_worker.v1",
-        internal_endpoint_ref=f"worker://{fingerprint}",
+        internal_endpoint_ref=endpoint_ref or f"worker://{fingerprint}",
         classical_specs=ClassicalComputeSpecs(
             architecture="HPR", compute_units=8, memory_gb=16.0
         ),
@@ -27,11 +29,19 @@ def register(registry: QuantaHardwareRegistry, fingerprint: str) -> str:
     return manifest.serial_number
 
 
-def test_duplicate_fingerprint_cannot_overwrite_registered_device() -> None:
+def test_duplicate_registration_is_idempotent() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=SECRET)
+    first = register(registry, "same-worker:slot-0")
+    second = register(registry, "same-worker:slot-0")
+    assert first == second
+    assert len(registry.list_devices()) == 1
+
+
+def test_serial_collision_with_changed_configuration_is_rejected() -> None:
     registry = QuantaHardwareRegistry(kernel_secret=SECRET)
     register(registry, "same-worker:slot-0")
-    with pytest.raises(QuantaSerializationError, match="collision or duplicate"):
-        register(registry, "same-worker:slot-0")
+    with pytest.raises(QuantaSerializationError, match="different configuration"):
+        register(registry, "same-worker:slot-0", endpoint_ref="worker://changed-route")
     assert len(registry.list_devices()) == 1
 
 
