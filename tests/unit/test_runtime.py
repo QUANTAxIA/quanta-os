@@ -31,6 +31,7 @@ class RuntimeTestDriver(QuantaHardwareDriver):
         self.fail_execution = False
         self.fail_health = False
         self.health_delay = 0.0
+        self.execution_delay = 0.0
         self.executions = 0
 
     async def discover_and_register(
@@ -58,6 +59,8 @@ class RuntimeTestDriver(QuantaHardwareDriver):
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
         self.executions += 1
+        if self.execution_delay:
+            await asyncio.sleep(self.execution_delay)
         if self.fail_execution:
             raise RuntimeError("test dispatch failed")
         return {"device_serial": manifest.serial_number, "accepted_fields": sorted(payload)}
@@ -244,3 +247,36 @@ async def test_runtime_health_includes_swarm_directory_availability() -> None:
         registry=QuantaHardwareRegistry(kernel_secret=SECRET), drivers=[]
     ).health()
     assert unavailable["swarm_directory"]["status"] == "UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_runtime_bounds_workload_execution_and_emits_timeout_event() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=SECRET)
+    bus = QuantaEventBus()
+    driver = RuntimeTestDriver()
+    driver.execution_delay = 0.05
+    runtime = QuantaKernelRuntime(
+        registry=registry, drivers=[driver], event_bus=bus, execution_timeout_seconds=0.001
+    )
+    failures: list[dict[str, Any]] = []
+
+    async def observe(event: QBusEvent) -> None:
+        failures.append(event.payload)
+
+    bus.subscribe("runtime.workload.failed", observe)
+    await runtime.start()
+    manifest = registry.list_devices()[0]
+    with pytest.raises(TimeoutError):
+        await runtime.execute_workload(manifest, {"task": "timeout"})
+    await bus._queue.join()
+    assert failures[0]["error_type"] == "TimeoutError"
+    await runtime.stop()
+
+
+def test_runtime_rejects_invalid_execution_timeout() -> None:
+    with pytest.raises(ValueError, match="finite and positive"):
+        QuantaKernelRuntime(
+            registry=QuantaHardwareRegistry(kernel_secret=SECRET),
+            drivers=[],
+            execution_timeout_seconds=0,
+        )
