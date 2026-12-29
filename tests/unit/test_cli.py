@@ -39,3 +39,10 @@ def test_bootstrap_hardware_listing_is_explicitly_non_live() -> None:
     assert result.exit_code == 0
     assert "NOT LIVE" in result.output
     assert "UNREACHABLE" in result.output
+
+
+def test_bootstrap_swarm_listing_is_explicitly_non_running() -> None:
+    result = runner.invoke(app, ["qswarm"])
+    assert result.exit_code == 0
+    assert "NOT RUNNING" in result.output
+    assert "sample identities" in result.output
