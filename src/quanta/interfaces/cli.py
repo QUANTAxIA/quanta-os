@@ -152,6 +152,19 @@ def runtime_health() -> None:
             raise typer.BadParameter("QUANTA_REMOTE_WORKERS must be a JSON array.") from exc
         if not isinstance(endpoints, list) or any(not isinstance(item, dict) for item in endpoints):
             raise typer.BadParameter("QUANTA_REMOTE_WORKERS must be a JSON array of endpoint objects.")
+        allowed_fields = {"url", "auth_token", "region", "cluster"}
+        for endpoint in endpoints:
+            if set(endpoint) - allowed_fields:
+                raise typer.BadParameter("Remote worker endpoint contains unsupported fields.")
+            if not isinstance(endpoint.get("url"), str) or not isinstance(
+                endpoint.get("auth_token"), str
+            ):
+                raise typer.BadParameter("Remote worker endpoint requires string url and auth_token.")
+            if any(
+                field in endpoint and not isinstance(endpoint[field], str)
+                for field in ("region", "cluster")
+            ):
+                raise typer.BadParameter("Remote worker region and cluster must be strings.")
         try:
             drivers.append(RemoteComputeNodeDriver(endpoints))
         except (TypeError, ValueError) as exc:
