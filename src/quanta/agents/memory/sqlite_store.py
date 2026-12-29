@@ -96,7 +96,7 @@ class SQLiteMemoryStore:
         """Persist a skill only after at least one peer approval."""
         if capsule.peer_approvals < 1:
             raise ValueError("SkillCapsule requires at least 1 peer verification before Tier 4 commit.")
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             connection.execute(
                 "INSERT INTO skills (skill_id, guild, capsule_json) VALUES (?, ?, ?) "
                 "ON CONFLICT(skill_id) DO UPDATE SET guild=excluded.guild, "
@@ -105,7 +105,7 @@ class SQLiteMemoryStore:
             )
 
     def list_skills(self, guild: str | None = None) -> list[SkillCapsule]:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             if guild is None:
                 rows = connection.execute(
                     "SELECT capsule_json FROM skills ORDER BY skill_id"
