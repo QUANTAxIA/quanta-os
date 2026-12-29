@@ -7,6 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from quanta.agents.memory.sqlite_store import SQLiteMemoryStore
+
 
 class EpisodicRecord(BaseModel):
     """Tier 2 immutable execution trace."""
@@ -38,8 +40,9 @@ class SkillCapsule(BaseModel):
 class QuantaMemoryFabric:
     """Coordinates Working, Episodic, Semantic Graph, and Procedural memory across agents."""
 
-    def __init__(self, qvm_serial: str) -> None:
+    def __init__(self, qvm_serial: str, database_path: str | None = None) -> None:
         self.qvm_serial = qvm_serial
+        self._persistent_store = SQLiteMemoryStore(database_path) if database_path else None
         self._working_buffers: dict[str, list[dict[str, Any]]] = {}
         self._episodic_ledger: list[EpisodicRecord] = []
         self._semantic_edges: list[tuple[str, str, str, dict[str, Any]]] = []
@@ -55,11 +58,15 @@ class QuantaMemoryFabric:
         return list(self._working_buffers.get(agent_serial, []))
 
     def record_episode(self, record: EpisodicRecord) -> None:
+        if self._persistent_store is not None:
+            self._persistent_store.record_episode(record)
         self._episodic_ledger.append(record)
 
     def query_episodes(self, qbus_uri: str | None = None, limit: int = 20) -> list[EpisodicRecord]:
         if limit <= 0:
             return []
+        if self._persistent_store is not None:
+            return self._persistent_store.query_episodes(qbus_uri=qbus_uri, limit=limit)
         items = self._episodic_ledger
         if qbus_uri is not None:
             items = [e for e in items if e.qbus_uri == qbus_uri]
@@ -73,9 +80,13 @@ class QuantaMemoryFabric:
     def commit_skill_capsule(self, capsule: SkillCapsule) -> None:
         if capsule.peer_approvals < 1:
             raise ValueError("SkillCapsule requires at least 1 peer verification before Tier 4 commit.")
+        if self._persistent_store is not None:
+            self._persistent_store.commit_skill(capsule)
         self._procedural_skills[capsule.skill_id] = capsule
 
     def list_skills(self, guild: str | None = None) -> list[SkillCapsule]:
+        if self._persistent_store is not None:
+            return self._persistent_store.list_skills(guild=guild)
         skills = list(self._procedural_skills.values())
         if guild is not None:
             return [s for s in skills if s.guild == guild]
