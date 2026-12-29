@@ -122,7 +122,7 @@ def main() -> int:
     except LLMUnavailable as exc:
         print(f"Autonomous provider pool unavailable: {exc}", file=sys.stderr)
         return 2
-    patch = response.content.strip()
+    patch = normalize_patch(response.content)
     print(f"Selected provider: {response.provider}; model: {response.model}")
     if patch == "NO_SAFE_CHANGE":
         print("Agent found no safe bounded change.")
@@ -135,8 +135,30 @@ def main() -> int:
             lines = lines[:-1]
         patch = "\n".join(lines).strip()
     if len(patch) > 120_000 or not patch.startswith("diff --git "):
-        print("Rejected oversized or non-diff model output.", file=sys.stderr)
-        return 3
+        print("Model output was not a unified diff; requesting one bounded format correction.", file=sys.stderr)
+        try:
+            correction = LLMGateway().chat(
+                [
+                    ChatMessage(
+                        "system",
+                        "Convert the supplied response into ONLY an applicable unified git diff for the original task. No explanation or Markdown fences. If no safe patch can be made, return exactly NO_SAFE_CHANGE.",
+                    ),
+                    ChatMessage("user", "ORIGINAL TASK AND CONTEXT:\\n" + prompt + "\\n\\nPREVIOUS MODEL RESPONSE:\\n" + response.content),
+                ],
+                temperature=0.0,
+                max_tokens=MAX_OUTPUT_TOKENS,
+            )
+        except LLMUnavailable as exc:
+            print(f"Diff correction provider pool unavailable: {exc}", file=sys.stderr)
+            return 3
+        print(f"Correction provider: {correction.provider}; model: {correction.model}")
+        patch = normalize_patch(correction.content)
+        if patch == "NO_SAFE_CHANGE":
+            print("Agent declined to produce a safe patch.")
+            return 0
+        if len(patch) > 120_000 or not patch.startswith("diff --git "):
+            print("Rejected model output after one format correction.", file=sys.stderr)
+            return 3
     rejection = validate_patch(patch)
     if rejection:
         print(f"Rejected model patch: {rejection}", file=sys.stderr)
