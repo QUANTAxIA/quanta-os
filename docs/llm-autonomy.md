@@ -6,8 +6,8 @@ Quanta's engineering and agent code should target the provider-neutral `LLMGatew
 
 | Provider | Environment | Default model | Notes |
 |---|---|---|---|
-| Google Gemini | `GEMINI_API_KEY` | `gemini-2.5-flash` | Google AI Studio free quota, subject to account/model limits |
-| Groq | `GROQ_API_KEY` | `llama-3.3-70b-versatile` | Free tier limits vary by model/account |
+| Google Gemini | `GEMINI_API_KEY` | `gemini-3.8-flash` | Google AI Studio free quota, subject to account/model limits |
+| Groq | `GROQ_API_KEY` | `openai/gpt-oss-120b` | Free tier limits vary by model/account |
 | OpenRouter | `OPENROUTER_API_KEY` | `openrouter/free` | Free-model router; catalog and quota vary |
 | Ollama | none for local | `qwen2.5-coder:7b` | Local endpoint, hardware/model download required; override with `OLLAMA_BASE_URL`, `OLLAMA_MODEL` |
 
