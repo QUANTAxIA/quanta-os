@@ -149,7 +149,7 @@ def test_manifest_signature_excludes_mutable_telemetry() -> None:
     assert reg.verify_manifest(altered) is True
 
 
-def test_swarm_directory_replacement_updates_guild_index() -> None:
+def test_swarm_directory_same_serial_refresh_preserves_index() -> None:
     directory = SwarmDirectory(kernel_secret=SECRET)
     original = mint_agent_identity(
         kernel_secret=SECRET,
@@ -158,20 +158,20 @@ def test_swarm_directory_replacement_updates_guild_index() -> None:
         specialization_domain="Compilation",
         instance_index=77,
     )
-    replacement = original.model_copy(
-        update={
-            "guild": AgentGuild.RDEV,
-            "role_name": "Researcher",
-            "specialization_domain": "Simulation",
-        }
+    replacement = mint_agent_identity(
+        kernel_secret=SECRET,
+        guild=AgentGuild.QOPS,
+        role_name="Compiler",
+        specialization_domain="Compilation v2",
+        instance_index=77,
     )
+    assert replacement.agent_serial == original.agent_serial
     directory.register(original)
     directory.register(replacement)
     assert directory.total_agents == 1
-    assert directory.find_peers(guild=AgentGuild.QOPS) == []
-    assert directory.find_peers(guild=AgentGuild.RDEV)[0].agent_serial == replacement.agent_serial
-    assert "Guild QOPS" not in directory.summarize_topology()
-    assert "Guild RDEV (1 workers)" in directory.summarize_topology()
+    assert directory.find_peers(guild=AgentGuild.QOPS)[0].specialization_domain == "Compilation v2"
+    assert directory.find_peers(guild=AgentGuild.RDEV) == []
+    assert "Guild QOPS (1 workers)" in directory.summarize_topology()
 
 
 def test_swarm_deregister_is_idempotent() -> None:
