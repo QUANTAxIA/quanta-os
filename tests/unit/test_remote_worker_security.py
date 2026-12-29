@@ -120,3 +120,30 @@ def test_remote_payload_rejects_oversized_requests() -> None:
 def test_remote_payload_accepts_valid_json() -> None:
     payload = {"circuit": "OPENQASM 3;", "shots": 1024, "options": {"optimize": True}}
     assert RemoteComputeNodeDriver._validate_payload(payload) == payload
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("local_slot_id", "../other"),
+        ("generation", True),
+        ("memory_gb", float("nan")),
+        ("peak_tflops_fp16", float("inf")),
+        ("interconnect_gbps", -1.0),
+        ("architecture_code", "unsafe/route"),
+    ],
+)
+def test_inventory_rejects_unsafe_identifiers_and_non_finite_metrics(
+    field: str, value: object
+) -> None:
+    valid: dict[str, object] = {
+        "device_class": "QVG",
+        "architecture": "GPU",
+        "architecture_code": "HPR",
+        "compute_units": 8,
+        "memory_gb": 16.0,
+        "local_slot_id": "slot-0",
+    }
+    valid[field] = value
+    with pytest.raises(ValueError):
+        RemoteComputeNodeDriver._inventory_devices({"devices": [valid]})
