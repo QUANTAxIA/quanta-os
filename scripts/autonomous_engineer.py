@@ -120,8 +120,8 @@ def repair_candidate(tracked: list[str]) -> int:
         "with the smallest safe unified diff. Preserve the existing candidate work. Return ONLY "
         "a unified git diff or exactly NO_SAFE_CHANGE.\n\nCURRENT REPOSITORY CONTEXT:\n"
         + context
-        + "\n\nQUALITY GATE FAILURE LOG (latest 6,000 characters):\n"
-        + failure_log[-6_000:]
+        + "\n\nQUALITY GATE FAILURE LOG (latest 4,000 characters):\n"
+        + failure_log[-4_000:]
     )
     try:
         response = LLMGateway().chat(
@@ -133,7 +133,7 @@ def repair_candidate(tracked: list[str]) -> int:
                 ChatMessage("user", repair_prompt),
             ],
             temperature=0.0,
-            max_tokens=MAX_OUTPUT_TOKENS,
+            max_tokens=2_000,
         )
     except LLMUnavailable as exc:
         print(f"Autonomous repair provider pool unavailable: {exc}", file=sys.stderr)
