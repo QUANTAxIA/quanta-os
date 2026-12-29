@@ -51,7 +51,7 @@ def test_hardware_serialization_and_signature_verification() -> None:
 
 
 def test_swarm_identity_and_peer_discovery() -> None:
-    directory = SwarmDirectory()
+    directory = SwarmDirectory(kernel_secret=SECRET)
     a1 = mint_agent_identity(
         kernel_secret=SECRET,
         guild=AgentGuild.QOPS,
@@ -150,7 +150,7 @@ def test_manifest_signature_excludes_mutable_telemetry() -> None:
 
 
 def test_swarm_directory_replacement_updates_guild_index() -> None:
-    directory = SwarmDirectory()
+    directory = SwarmDirectory(kernel_secret=SECRET)
     original = mint_agent_identity(
         kernel_secret=SECRET,
         guild=AgentGuild.QOPS,
@@ -175,7 +175,7 @@ def test_swarm_directory_replacement_updates_guild_index() -> None:
 
 
 def test_swarm_deregister_is_idempotent() -> None:
-    directory = SwarmDirectory()
+    directory = SwarmDirectory(kernel_secret=SECRET)
     agent = mint_agent_identity(
         kernel_secret=SECRET,
         guild=AgentGuild.TELEM,
