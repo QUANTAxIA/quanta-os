@@ -101,7 +101,7 @@ def normalize_patch(output: str) -> str:
     lines = text.splitlines()
     if lines and lines[-1].strip() == chr(96) * 3:
         lines = lines[:-1]
-    return "\\n".join(lines).strip()
+    return "\n".join(lines).strip()
 
 
 def main() -> int:
