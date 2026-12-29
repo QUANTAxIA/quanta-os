@@ -17,7 +17,7 @@ except ModuleNotFoundError:
 
 ROOT = Path.cwd()
 # Keep input plus reserved output under an 8,000 tokens-per-minute free tier.
-MAX_PROMPT_CHARS = 14_000
+MAX_PROMPT_CHARS = 20_000
 MAX_OUTPUT_TOKENS = 3_000
 
 
