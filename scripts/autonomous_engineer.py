@@ -99,7 +99,7 @@ def normalize_patch(output: str) -> str:
     if start >= 0:
         text = text[start:]
     text = text.strip()
-    closing_fence = text.find("\\n" + chr(96) * 3)
+    closing_fence = text.find("\n" + chr(96) * 3)
     if closing_fence >= 0:
         text = text[:closing_fence].rstrip()
     elif text.endswith(chr(96) * 3):
