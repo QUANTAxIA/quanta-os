@@ -140,6 +140,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
             if response.status_code == 429 or response.status_code >= 500:
                 if attempt + 1 == attempts:
                     response.raise_for_status()
+                await response.aclose()
                 await asyncio.sleep(backoff_seconds * (attempt + 1))
                 continue
             response.raise_for_status()
