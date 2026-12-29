@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import json
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -78,6 +79,20 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                 raise ValueError("Worker inventory memory_gb must be positive.")
         return devices
 
+
+    @staticmethod
+    def _validate_payload(payload: Any) -> dict[str, Any]:
+        """Require bounded JSON data and reject NaN/Infinity before remote dispatch."""
+        if not isinstance(payload, dict):
+            raise TypeError("Remote workload payload must be a JSON object.")
+        try:
+            encoded = json.dumps(payload, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Remote workload payload must contain finite JSON values.") from exc
+        if len(encoded.encode("utf-8")) > 1_000_000:
+            raise ValueError("Remote workload payload exceeds the 1 MB request limit.")
+        return payload
+
     async def discover_and_register(
         self, registry: QuantaHardwareRegistry
     ) -> list[QuantaDeviceManifest]:
@@ -137,6 +152,13 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
     async def execute_workload(
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
+        payload = self._validate_payload(payload)
+        if manifest.internal_driver_id != self.driver_id or manifest.device_class not in {DeviceClass.QVG, DeviceClass.QVT, DeviceClass.QVC}:
+            raise QuantaHardwareUnreachableError(
+                device_serial=manifest.serial_number,
+                backend_provider="RemoteCloudWorkerDaemon",
+                diagnostic="Manifest is not bound to this classical worker driver.",
+            )
         try:
             url, slot_id, token = self._worker_routes[manifest.serial_number]
         except KeyError as exc:
