@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from quanta.agents.directory import SwarmDirectory
 from quanta.agents.federated.engine import FederatedAdapterDelta, FederatedSwarmAggregator
-from quanta.agents.identity import AgentGuild, mint_agent_identity
+from quanta.agents.identity import AgentGuild, mint_agent_identity, verify_agent_identity
+from quanta.core.exceptions import QuantaSwarmSecurityError
 from quanta.core.registry import (
     ClassicalComputeSpecs,
     DeviceClass,
@@ -185,3 +186,26 @@ def test_swarm_deregister_is_idempotent() -> None:
     directory.deregister(agent.agent_serial)
     assert directory.total_agents == 0
     assert directory.find_peers(guild=AgentGuild.TELEM) == []
+
+
+def test_agent_identity_signature_verification_and_tamper_rejection() -> None:
+    agent = mint_agent_identity(
+        kernel_secret=SECRET,
+        guild=AgentGuild.QOPS,
+        role_name="Compiler",
+        specialization_domain="Compilation",
+        instance_index=81,
+    )
+    assert verify_agent_identity(agent, SECRET)
+    altered = agent.model_copy(update={"specialization_domain": "Credential theft"})
+    assert not verify_agent_identity(altered, SECRET)
+
+    secure_directory = SwarmDirectory(kernel_secret=SECRET)
+    secure_directory.register(agent)
+    with pytest.raises(QuantaSwarmSecurityError, match="failed verification"):
+        secure_directory.register(altered)
+
+
+def test_swarm_directory_rejects_short_verification_secret() -> None:
+    with pytest.raises(ValueError, match="at least 16 bytes"):
+        SwarmDirectory(kernel_secret=b"short")
