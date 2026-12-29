@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+from threading import RLock
 from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
@@ -84,6 +85,7 @@ class QuantaHardwareRegistry:
             raise QuantaSerializationError("Kernel signing secret must be at least 16 bytes.")
         self._kernel_secret = kernel_secret
         self._devices: dict[str, QuantaDeviceManifest] = {}
+        self._lock = RLock()
 
     def mint_serial(
         self,
@@ -151,16 +153,23 @@ class QuantaHardwareRegistry:
         manifest = manifest.model_copy(
             update={"manifest_signature": self._sign_manifest(manifest)}
         )
-        self._devices[serial] = manifest
+        with self._lock:
+            if serial in self._devices:
+                raise QuantaSerializationError(
+                    f"Hardware serial collision or duplicate registration: {serial}."
+                )
+            self._devices[serial] = manifest
         return manifest
 
     def get_by_serial(self, serial: str) -> QuantaDeviceManifest:
-        if serial not in self._devices:
-            raise KeyError(f"Unknown Quanta hardware serial: {serial}")
-        return self._devices[serial]
+        with self._lock:
+            if serial not in self._devices:
+                raise KeyError(f"Unknown Quanta hardware serial: {serial}")
+            return self._devices[serial]
 
     def list_devices(self, device_class: DeviceClass | None = None) -> list[QuantaDeviceManifest]:
-        devices = list(self._devices.values())
+        with self._lock:
+            devices = list(self._devices.values())
         if device_class is not None:
             return [d for d in devices if d.device_class == device_class]
         return devices
