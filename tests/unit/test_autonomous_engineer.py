@@ -43,3 +43,15 @@ def test_normalize_patch_leaves_non_diff_response_for_retry() -> None:
     assert engineer.normalize_patch("I cannot safely complete this task.") == (
         "I cannot safely complete this task."
     )
+
+
+def test_normalize_patch_strips_fence_and_trailing_explanation() -> None:
+    output = (
+        "Patch follows:\n```diff\ndiff --git a/README.md b/README.md\n"
+        "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-old\n+new\n"
+        "```\nThis patch fixes the issue."
+    )
+    patch = engineer.normalize_patch(output)
+    assert patch.startswith("diff --git a/README.md")
+    assert "+new" in patch
+    assert "This patch fixes" not in patch
