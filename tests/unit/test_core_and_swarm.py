@@ -155,12 +155,12 @@ def test_swarm_directory_replacement_updates_guild_index() -> None:
         specialization_domain="Compilation",
         instance_index=77,
     )
-    replacement = mint_agent_identity(
-        kernel_secret=SECRET,
-        guild=AgentGuild.RDEV,
-        role_name="Researcher",
-        specialization_domain="Simulation",
-        instance_index=77,
+    replacement = original.model_copy(
+        update={
+            "guild": AgentGuild.RDEV,
+            "role_name": "Researcher",
+            "specialization_domain": "Simulation",
+        }
     )
     directory.register(original)
     directory.register(replacement)
