@@ -154,10 +154,23 @@ class QuantaHardwareRegistry:
             update={"manifest_signature": self._sign_manifest(manifest)}
         )
         with self._lock:
-            if serial in self._devices:
-                raise QuantaSerializationError(
-                    f"Hardware serial collision or duplicate registration: {serial}."
+            existing = self._devices.get(serial)
+            if existing is not None:
+                excluded = {"manifest_signature", "telemetry", "registered_at", "status"}
+                existing_config = existing.model_dump(mode="json", exclude=excluded)
+                incoming_config = manifest.model_dump(mode="json", exclude=excluded)
+                if existing_config != incoming_config:
+                    raise QuantaSerializationError(
+                        f"Hardware serial collision with different configuration: {serial}."
+                    )
+                if existing.status == status:
+                    return existing
+                refreshed = existing.model_copy(update={"status": status})
+                refreshed = refreshed.model_copy(
+                    update={"manifest_signature": self._sign_manifest(refreshed)}
                 )
+                self._devices[serial] = refreshed
+                return refreshed
             self._devices[serial] = manifest
         return manifest
 
