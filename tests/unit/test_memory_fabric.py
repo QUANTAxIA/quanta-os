@@ -36,7 +36,7 @@ def test_episode_query_returns_latest_records() -> None:
 
 
 def test_sqlite_memory_survives_fabric_reconstruction(tmp_path) -> None:
-    database = tmp_path / "quanta-memory.db"
+    database = tmp_path / "nested" / "state" / "quanta-memory.db"
     first = QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(database))
     first.record_episode(episode(10))
     capsule = SkillCapsule(
@@ -79,3 +79,8 @@ def test_sqlite_memory_requires_peer_approval_for_skill(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="peer verification"):
         fabric.commit_skill_capsule(capsule)
+
+
+def test_sqlite_memory_rejects_ephemeral_memory_database() -> None:
+    with pytest.raises(ValueError, match="file path"):
+        QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=":memory:")
