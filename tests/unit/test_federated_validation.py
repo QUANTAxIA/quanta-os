@@ -47,3 +47,32 @@ def test_rejects_stale_round_delta() -> None:
     aggregator = FederatedSwarmAggregator()
     with pytest.raises(ValueError, match="Stale federated delta"):
         aggregator.submit_delta(delta("worker-a", {"weights": [1.0]}, round_id=1))
+
+
+def test_rejects_invalid_federated_sample_count_and_score() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        FederatedAdapterDelta(
+            agent_serial="worker-bool",
+            guild="QOPS",
+            base_round=0,
+            sample_count=True,
+            parameter_deltas={"weights": [1.0]},
+            validation_score=0.9,
+        )
+    with pytest.raises(ValidationError):
+        FederatedAdapterDelta(
+            agent_serial="worker-score",
+            guild="QOPS",
+            base_round=0,
+            sample_count=10,
+            parameter_deltas={"weights": [1.0]},
+            validation_score=1.1,
+        )
+
+
+def test_rejects_empty_parameter_vectors() -> None:
+    aggregator = FederatedSwarmAggregator()
+    with pytest.raises(ValueError, match="Empty parameter delta"):
+        aggregator.submit_delta(delta("worker-empty", {"weights": []}))
