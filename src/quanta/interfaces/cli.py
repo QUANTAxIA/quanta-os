@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 
 import typer
@@ -17,6 +19,9 @@ from quanta.core.registry import (
     QuantaHardwareRegistry,
     QuantumSpecs,
 )
+from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
+from quanta.hal.drivers.remote_worker import RemoteComputeNodeDriver
+from quanta.core.runtime import QuantaKernelRuntime
 from quanta.llm import LLMGateway
 
 app = typer.Typer(help="Quanta Software-Defined Hybrid Quantum-Classical OS Shell")
@@ -119,6 +124,57 @@ def llm_health() -> None:
     console.print(table)
     if not health["configured"]:
         console.print("[yellow]No inference providers configured.[/yellow]")
+
+
+
+@app.command("runtime-health")
+def runtime_health() -> None:
+    """Perform configured live provider discovery and bounded hardware health probes."""
+    secret_hex = os.getenv("QUANTA_KERNEL_SECRET")
+    if not secret_hex:
+        raise typer.BadParameter("QUANTA_KERNEL_SECRET is required for live runtime health.")
+    try:
+        secret = bytes.fromhex(secret_hex)
+    except ValueError as exc:
+        raise typer.BadParameter("QUANTA_KERNEL_SECRET must be hexadecimal.") from exc
+    if len(secret) < 16:
+        raise typer.BadParameter("QUANTA_KERNEL_SECRET must decode to at least 16 bytes.")
+
+    drivers = []
+    if os.getenv("IBM_QUANTUM_TOKEN"):
+        drivers.append(IBMQuantumQPUDriver())
+    worker_config = os.getenv("QUANTA_REMOTE_WORKERS")
+    if worker_config:
+        try:
+            endpoints = json.loads(worker_config)
+        except json.JSONDecodeError as exc:
+            raise typer.BadParameter("QUANTA_REMOTE_WORKERS must be a JSON array.") from exc
+        if not isinstance(endpoints, list) or any(not isinstance(item, dict) for item in endpoints):
+            raise typer.BadParameter("QUANTA_REMOTE_WORKERS must be a JSON array of endpoint objects.")
+        try:
+            drivers.append(RemoteComputeNodeDriver(endpoints))
+        except (TypeError, ValueError) as exc:
+            raise typer.BadParameter(f"Invalid remote worker configuration: {type(exc).__name__}.") from exc
+
+    registry = QuantaHardwareRegistry(kernel_secret=secret)
+    runtime = QuantaKernelRuntime(registry=registry, drivers=drivers)
+
+    async def inspect_runtime() -> dict[str, object]:
+        await runtime.start()
+        try:
+            return await runtime.health_check(timeout_seconds=10.0, max_concurrency=8)
+        finally:
+            await runtime.stop()
+
+    health = asyncio.run(inspect_runtime())
+    console.print(f"Runtime state: [bold]{health['state']}[/bold]")
+    console.print(f"Hardware state: [bold]{health['hardware_status']}[/bold]")
+    console.print(f"Registered devices: {health['registered_devices']}")
+    console.print(f"Configured drivers: {', '.join(health['drivers']) or 'none'}")
+    for serial, result in health["hardware"].items():
+        console.print(f"{serial}: {result['status']}")
+    if health["state"] == "DEGRADED" or health["hardware_status"] != "ONLINE":
+        raise typer.Exit(code=1)
 
 
 @app.command()
