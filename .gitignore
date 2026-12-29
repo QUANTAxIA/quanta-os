@@ -13,3 +13,8 @@ venv/
 .env
 .env.*
 !.env.example
+
+# Local agent memory and state databases
+*.db
+*.sqlite
+*.sqlite3
