@@ -28,7 +28,7 @@ def _bootstrap_kernel_state() -> tuple[QuantaHardwareRegistry, SwarmDirectory]:
     secret_hex = os.getenv("QUANTA_KERNEL_SECRET")
     secret = bytes.fromhex(secret_hex) if secret_hex else secrets.token_bytes(32)
     registry = QuantaHardwareRegistry(kernel_secret=secret)
-    directory = SwarmDirectory()
+    directory = SwarmDirectory(kernel_secret=secret)
 
     registry.register_device(
         device_class=DeviceClass.QPU,
