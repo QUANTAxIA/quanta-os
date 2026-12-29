@@ -211,3 +211,26 @@ def test_agent_identity_signature_verification_and_tamper_rejection() -> None:
 def test_swarm_directory_rejects_short_verification_secret() -> None:
     with pytest.raises(ValueError, match="at least 16 bytes"):
         SwarmDirectory(kernel_secret=b"short")
+
+
+@pytest.mark.parametrize("instance_index", [-1, True])
+def test_identity_mint_rejects_invalid_serial_index(instance_index: int) -> None:
+    with pytest.raises(ValueError, match="non-negative integer"):
+        mint_agent_identity(
+            kernel_secret=SECRET,
+            guild=AgentGuild.GOV,
+            role_name="Scheduler",
+            specialization_domain="Scheduling",
+            instance_index=instance_index,
+        )
+
+
+def test_identity_mint_rejects_short_secret() -> None:
+    with pytest.raises(ValueError, match="at least 16 bytes"):
+        mint_agent_identity(
+            kernel_secret=b"short",
+            guild=AgentGuild.GOV,
+            role_name="Scheduler",
+            specialization_domain="Scheduling",
+            instance_index=1,
+        )
