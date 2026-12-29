@@ -60,3 +60,23 @@ def test_cli_rejects_short_kernel_secret(monkeypatch) -> None:
     result = runner.invoke(app, ["qswarm"])
     assert result.exit_code == 2
     assert "at least 16 bytes" in result.output
+
+
+def test_runtime_health_requires_kernel_signing_secret(monkeypatch) -> None:
+    monkeypatch.delenv("QUANTA_KERNEL_SECRET", raising=False)
+    monkeypatch.delenv("IBM_QUANTUM_TOKEN", raising=False)
+    monkeypatch.delenv("QUANTA_REMOTE_WORKERS", raising=False)
+    result = runner.invoke(app, ["runtime-health"])
+    assert result.exit_code == 2
+    assert "QUANTA_KERNEL_SECRET is required" in result.output
+
+
+def test_runtime_health_reports_no_live_devices_without_provider_config(monkeypatch) -> None:
+    monkeypatch.setenv("QUANTA_KERNEL_SECRET", "0123456789abcdef0123456789abcdef")
+    monkeypatch.delenv("IBM_QUANTUM_TOKEN", raising=False)
+    monkeypatch.delenv("QUANTA_REMOTE_WORKERS", raising=False)
+    result = runner.invoke(app, ["runtime-health"])
+    assert result.exit_code == 1
+    assert "Runtime state: RUNNING" in result.output
+    assert "Hardware state: NO_DEVICES" in result.output
+    assert "Configured drivers: none" in result.output
