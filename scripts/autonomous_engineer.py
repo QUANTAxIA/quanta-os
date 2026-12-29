@@ -91,6 +91,19 @@ def build_prompt(tracked: list[str]) -> str | None:
     return prompt
 
 
+
+def normalize_patch(output: str) -> str:
+    """Extract a unified diff when a model wraps it in prose or Markdown fences."""
+    text = output.strip()
+    start = text.find("diff --git ")
+    if start >= 0:
+        text = text[start:]
+    lines = text.splitlines()
+    if lines and lines[-1].strip() == chr(96) * 3:
+        lines = lines[:-1]
+    return "\\n".join(lines).strip()
+
+
 def main() -> int:
     tracked = subprocess.run(
         ["git", "ls-files", "src", "tests"], check=True, capture_output=True, text=True
