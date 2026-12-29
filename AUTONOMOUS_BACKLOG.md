@@ -16,7 +16,7 @@ The autonomous engineer takes one high-value, testable task per run, prioritizes
 - [x] Enforce HMAC Q-AIRM identity verification on secure directory registration and reject weak secrets/invalid serial indexes; add tamper tests.
 - [x] Validate federated sample counts, score range, and finite/non-empty parameter vectors before aggregation.
 - [x] Add structured health/status reporting for QBus, registry, hardware drivers, remote workers, and swarm directory with explicit unavailable/degraded states. (Runtime health includes bounded live probes, safe telemetry field summaries, and explicit timeout/error/no-device states.)
-- [ ] Add retry/cancellation policies to provider and remote execution paths. Runtime dispatch and health probes plus remote HTTP calls now have bounded timeouts; IBM provider job cancellation/retry and full timeout coverage remain open.
+- [ ] Add retry/cancellation policies to provider and remote execution paths. Runtime dispatch and health probes plus remote HTTP calls have bounded timeouts; idempotent worker inventory/health GETs retry transient failures once. IBM provider job cancellation/retry and full timeout coverage remain open.
 - [ ] Add configuration validation and startup diagnostics for missing/invalid provider credentials and unsupported device capabilities.
 - [ ] Add lifecycle tests covering start, partial failure, cleanup, restart, and resource leaks across core runtime components. (SQLite memory reload/connection lifecycle covered; runtime-wide lifecycle remains open.)
 
