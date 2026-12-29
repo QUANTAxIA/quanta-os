@@ -53,7 +53,7 @@ class QuantaKernelRuntime:
                     for driver in self._drivers.values():
                         try:
                             await driver.discover_and_register(self.registry)
-                        except Exception as exc:
+                        except Exception as exc:  # noqa: BLE001 - provider failures degrade runtime health
                             self._discovery_errors.append(
                                 f"{driver.driver_id}: {type(exc).__name__}"
                             )
