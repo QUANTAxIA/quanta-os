@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 
-from quanta.agents.memory.fabric import EpisodicRecord, QuantaMemoryFabric
+import pytest
+
+from quanta.agents.memory.fabric import EpisodicRecord, QuantaMemoryFabric, SkillCapsule
 
 
 def episode(index: int) -> EpisodicRecord:
@@ -57,8 +59,6 @@ def test_sqlite_memory_survives_fabric_reconstruction(tmp_path) -> None:
 def test_sqlite_memory_rejects_duplicate_episode_id(tmp_path) -> None:
     fabric = QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(tmp_path / "memory.db"))
     fabric.record_episode(episode(1))
-    import pytest
-
     with pytest.raises(ValueError, match="already exists"):
         fabric.record_episode(episode(1))
 
