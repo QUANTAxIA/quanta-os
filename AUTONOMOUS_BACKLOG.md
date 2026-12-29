@@ -10,6 +10,7 @@ The autonomous engineer takes one high-value, testable task per run, prioritizes
 - [x] Audit registry serial allocation and concurrent registration for uniqueness and atomicity; add concurrency tests.
 
 ## P1 — runtime resilience
+- [ ] Add kernel runtime coordinator for bus lifecycle, provider discovery, signed registry checks, HAL dispatch, and success/failure telemetry; test start/stop/restart/degraded paths.
 - [x] Add optional SQLite durability for episodic memory and peer-approved skill capsules, with duplicate episode protection and restart tests.
 - [x] Enforce HMAC Q-AIRM identity verification on secure directory registration and reject weak secrets/invalid serial indexes; add tamper tests.
 - [x] Validate federated sample counts, score range, and finite/non-empty parameter vectors before aggregation.
