@@ -17,7 +17,7 @@
 
 ## Autonomous engineering
 
-The scheduled GitHub Actions workflow attempts one bounded backlog task every 15 minutes, applies a model-generated unified diff, and commits only if Ruff, strict mypy, and pytest all pass. It uses Quanta's provider gateway rather than requiring the OpenAI Codex action.
+The scheduled GitHub Actions workflow attempts one bounded backlog task every 15 minutes, applies a model-generated unified diff, and commits only if Ruff, strict mypy, pytest, and wheel/sdist build gates all pass. It uses Quanta's provider gateway rather than requiring the OpenAI Codex action.
 
 Configure one or more GitHub Actions secrets: `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY`. The gateway tries providers in order and skips missing credentials. Free quotas and model availability are provider-controlled; all cloud inference may still exhaust or rate-limit. No paid provider is enabled.
 
@@ -56,13 +56,14 @@ python -m pip install -e '.[dev]'
 ruff check src tests scripts
 mypy --strict src
 pytest -q
+python -m build --no-isolation
 ```
 
 On Windows, activate the virtual environment with `.venv\\Scripts\\activate`.
 
 ## Principles
 
-- - Real backend integrations should fail clearly when unavailable; do not silently substitute fake hardware.
+- Real backend integrations should fail clearly when unavailable; do not silently substitute fake hardware.
 - Keep provider-specific behavior behind HAL and service interfaces.
 - Make execution, credentials, and external side effects explicit.
 - Validate changes with linting, type checking, and tests before merge or autonomous commit.
