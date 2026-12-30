@@ -70,7 +70,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          { ruff check src tests scripts && mypy --strict src && pytest -q && python -m build --no-isolation; } 2>&1 | tee quality-gate.log
+          { ruff check src tests scripts && mypy --strict src && pytest -q && python -m build --no-isolation && pip-audit --skip-editable; } 2>&1 | tee quality-gate.log
 
       - name: Repair failed candidate once
         id: repair
@@ -82,7 +82,7 @@ jobs:
         if: steps.repair.outcome == 'success'
         run: |
           set -o pipefail
-          { ruff check src tests scripts && mypy --strict src && pytest -q && python -m build --no-isolation; } 2>&1 | tee quality-gate-repair.log
+          { ruff check src tests scripts && mypy --strict src && pytest -q && python -m build --no-isolation && pip-audit --skip-editable; } 2>&1 | tee quality-gate-repair.log
 
       - name: Commit validated progression
         if: steps.auth.outputs.configured == 'true' && (steps.quality.outcome == 'success' || steps.repaired_quality.outcome == 'success')
