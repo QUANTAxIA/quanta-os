@@ -155,7 +155,7 @@ class LLMGateway:
         if not eligible:
             eligible = [p for p in self.providers if p.enabled]
         for provider in eligible:
-            for _ in range(self.max_attempts_per_provider):
+            for attempts_per_provider in range(1, self.max_attempts_per_provider + 1):
                 attempts += 1
                 try:
                     with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
@@ -166,9 +166,17 @@ class LLMGateway:
                                   "messages": [{"role": m.role, "content": m.content} for m in messages],
                                   "temperature": temperature, "max_tokens": max_tokens},
                         )
-                    if response.status_code in (401, 403, 404, 429) or response.status_code >= 500:
+                    status = response.status_code
+                    retryable_status = status in (408, 425, 429) or 500 <= status <= 599
+                    if retryable_status:
+                        failures.append(f"{provider.name}: HTTP {status}")
+                        if attempts_per_provider < self.max_attempts_per_provider:
+                            continue
                         self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
-                        failures.append(f"{provider.name}: HTTP {response.status_code}")
+                        break
+                    if status in (401, 403, 404):
+                        self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                        failures.append(f"{provider.name}: HTTP {status}")
                         break
                     response.raise_for_status()
                     data = response.json()
@@ -182,7 +190,13 @@ class LLMGateway:
                     self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                     failures.append(f"{provider.name}: HTTP {exc.response.status_code}")
                     break
-                except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+                except httpx.HTTPError as exc:
+                    failures.append(f"{provider.name}: {type(exc).__name__}")
+                    if attempts_per_provider < self.max_attempts_per_provider:
+                        continue
+                    self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                    break
+                except (KeyError, IndexError, TypeError, ValueError) as exc:
                     self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                     failures.append(f"{provider.name}: {type(exc).__name__}")
                     break
