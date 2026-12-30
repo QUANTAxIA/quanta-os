@@ -138,3 +138,27 @@ def test_provider_health_does_not_expose_endpoint_or_credentials() -> None:
     )
     assert "private.example" not in str(gateway.health())
     assert "secret-token" not in str(gateway.health())
+
+
+@pytest.mark.parametrize("timeout", [True, "10", None])
+def test_non_numeric_timeout_rejected(timeout: object) -> None:
+    with pytest.raises(ValueError, match="timeout"):
+        LLMGateway(timeout=timeout)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("cooldown", [True, "10", None])
+def test_non_numeric_cooldown_rejected(cooldown: object) -> None:
+    with pytest.raises(ValueError, match="cooldown"):
+        LLMGateway(cooldown_seconds=cooldown)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("temperature", [True, "0.2", None])
+def test_non_numeric_temperature_rejected(temperature: object) -> None:
+    with pytest.raises(ValueError, match="temperature"):
+        LLMGateway([]).chat([ChatMessage("user", "hello")], temperature=temperature)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("base_url", ["https://provider.example:bad/v1", "https://provider.example:99999/v1"])
+def test_malformed_provider_port_rejected(base_url: str) -> None:
+    with pytest.raises(ValueError, match="base_url"):
+        LLMGateway([ProviderConfig("provider", base_url, "model", "secret")])
