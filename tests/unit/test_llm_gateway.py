@@ -260,3 +260,23 @@ def test_retry_exhaustion_moves_to_next_provider() -> None:
     assert result.provider == "second"
     assert result.attempts == 3
     assert calls == ["first.example", "first.example", "second.example"]
+
+
+def test_rejects_oversized_message_list_before_provider_calls() -> None:
+    gateway = LLMGateway([])
+    messages = [ChatMessage("user", "x")] * 129
+    with pytest.raises(ValueError, match="at most 128"):
+        gateway.chat(messages)
+
+
+def test_rejects_oversized_single_message_before_provider_calls() -> None:
+    gateway = LLMGateway([])
+    with pytest.raises(ValueError, match="100000 character"):
+        gateway.chat([ChatMessage("user", "x" * 100_001)])
+
+
+def test_rejects_oversized_total_message_content() -> None:
+    gateway = LLMGateway([])
+    messages = [ChatMessage("user", "x" * 100_000)] * 6
+    with pytest.raises(ValueError, match="total message content"):
+        gateway.chat(messages)
