@@ -73,7 +73,7 @@ class LLMGateway:
         cooldown_seconds: float = 30.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        if not math.isfinite(timeout) or timeout <= 0:
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be a finite positive number")
         if (
             isinstance(max_attempts_per_provider, bool)
@@ -81,7 +81,7 @@ class LLMGateway:
             or max_attempts_per_provider < 1
         ):
             raise ValueError("max_attempts_per_provider must be a positive integer")
-        if not math.isfinite(cooldown_seconds) or cooldown_seconds < 0:
+        if isinstance(cooldown_seconds, bool) or not isinstance(cooldown_seconds, (int, float)) or not math.isfinite(cooldown_seconds) or cooldown_seconds < 0:
             raise ValueError("cooldown_seconds must be finite and non-negative")
         configured = providers if providers is not None else providers_from_env()
         for provider in configured:
@@ -92,7 +92,11 @@ class LLMGateway:
                 for value in (provider.name, provider.base_url, provider.model, provider.api_key)
             ):
                 raise ValueError("provider name, base_url, model, and api_key must be non-empty strings")
-            parsed_url = urlsplit(provider.base_url)
+            try:
+                parsed_url = urlsplit(provider.base_url)
+                parsed_url.port  # Force validation of malformed/out-of-range ports.
+            except ValueError as exc:
+                raise ValueError("provider base_url must be a valid HTTP(S) URL") from exc
             if (
                 parsed_url.scheme not in {"http", "https"}
                 or not parsed_url.hostname
@@ -127,7 +131,7 @@ class LLMGateway:
              max_tokens: int = 4096) -> LLMResponse:
         if not messages:
             raise ValueError("messages must not be empty")
-        if not math.isfinite(temperature) or not 0 <= temperature <= 2:
+        if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or not 0 <= temperature <= 2:
             raise ValueError("temperature must be finite and between 0 and 2")
         if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1:
             raise ValueError("max_tokens must be a positive integer")
