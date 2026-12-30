@@ -180,3 +180,83 @@ def test_health_reports_configured_credential_without_secret(monkeypatch: pytest
     health = LLMGateway([]).health()
     assert health["missing_credentials"] == ["GROQ_API_KEY", "OPENROUTER_API_KEY"]
     assert "never-print-this" not in str(health)
+
+
+def test_retries_transient_http_failure_before_success() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(503, json={"error": "temporary"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "recovered"}}]})
+
+    gateway = LLMGateway(
+        [ProviderConfig("provider", "https://provider.example/v1", "model", "secret")],
+        max_attempts_per_provider=2,
+        transport=httpx.MockTransport(handler),
+    )
+    response = gateway.chat([ChatMessage("user", "hello")])
+    assert response.content == "recovered"
+    assert response.attempts == 2
+    assert calls == 2
+
+
+def test_retries_network_error_with_bounded_attempts() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.ConnectError("temporary network failure", request=request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "connected"}}]})
+
+    gateway = LLMGateway(
+        [ProviderConfig("provider", "https://provider.example/v1", "model", "secret")],
+        max_attempts_per_provider=2,
+        transport=httpx.MockTransport(handler),
+    )
+    response = gateway.chat([ChatMessage("user", "hello")])
+    assert response.content == "connected"
+    assert response.attempts == 2
+
+
+def test_non_retryable_http_failure_does_not_repeat_provider() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(401, json={"error": "invalid credentials"})
+
+    gateway = LLMGateway(
+        [ProviderConfig("provider", "https://provider.example/v1", "model", "secret")],
+        max_attempts_per_provider=3,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(LLMUnavailable, match="HTTP 401"):
+        gateway.chat([ChatMessage("user", "hello")])
+    assert calls == 1
+
+
+def test_retry_exhaustion_moves_to_next_provider() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.host)
+        if request.url.host == "first.example":
+            return httpx.Response(429)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "fallback"}}]})
+
+    gateway = LLMGateway(
+        [ProviderConfig("first", "https://first.example/v1", "m1", "secret1"),
+         ProviderConfig("second", "https://second.example/v1", "m2", "secret2")],
+        max_attempts_per_provider=2,
+        transport=httpx.MockTransport(handler),
+    )
+    result = gateway.chat([ChatMessage("user", "hello")])
+    assert result.provider == "second"
+    assert result.attempts == 3
+    assert calls == ["first.example", "first.example", "second.example"]
