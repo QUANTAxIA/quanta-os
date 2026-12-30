@@ -284,7 +284,7 @@ def test_runtime_rejects_invalid_execution_timeout() -> None:
 
 @pytest.mark.parametrize("concurrency", [0, -1, 1.5, True])
 @pytest.mark.asyncio
-async def test_runtime_health_rejects_invalid_concurrency(concurrency: int | float) -> None:
+async def test_runtime_health_rejects_invalid_concurrency(concurrency: float) -> None:
     runtime = QuantaKernelRuntime(
         registry=QuantaHardwareRegistry(kernel_secret=SECRET), drivers=[]
     )
