@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Any
 
@@ -103,14 +104,31 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
         from qiskit import qasm3, transpile  # type: ignore[import-untyped]
         from qiskit_ibm_runtime import SamplerV2
 
-        service = self._connect()
-        backend = service.backend(manifest.internal_endpoint_ref)
-
-        circuit = qasm3.loads(qasm_source)
-        isa_circuit = transpile(circuit, backend=backend, optimization_level=3)
+        # IBM SDK calls are blocking. Keep circuit parsing, transpilation, submission,
+        # status polling, and result retrieval off the kernel event loop.
+        service = await asyncio.to_thread(self._connect)
+        backend = await asyncio.to_thread(service.backend, manifest.internal_endpoint_ref)
+        circuit = await asyncio.to_thread(qasm3.loads, qasm_source)
+        isa_circuit = await asyncio.to_thread(
+            transpile, circuit, backend=backend, optimization_level=3
+        )
         sampler = SamplerV2(mode=backend)
-        job = sampler.run([isa_circuit], shots=shots)
-        result = job.result()
+        job = await asyncio.to_thread(sampler.run, [isa_circuit], shots=shots)
+        try:
+            while True:
+                status = await asyncio.to_thread(job.status)
+                status_name = getattr(status, "name", str(status)).upper()
+                if status_name in {"DONE", "ERROR", "CANCELLED"}:
+                    break
+                await asyncio.sleep(1)
+            result = await asyncio.to_thread(job.result)
+        except asyncio.CancelledError:
+            # Runtime timeouts cancel this coroutine; propagate cancellation to the
+            # remote IBM job instead of leaving paid/queued QPU work running.
+            try:
+                await asyncio.to_thread(job.cancel)
+            finally:
+                raise
         pub_result = result[0]
         counts = pub_result.data.meas.get_counts()
 
