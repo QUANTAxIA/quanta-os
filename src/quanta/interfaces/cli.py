@@ -126,6 +126,13 @@ def llm_health() -> None:
     console.print(table)
     if not health["configured"]:
         console.print("[yellow]No inference providers configured.[/yellow]")
+    missing = health["missing_credentials"]
+    if missing:
+        console.print(
+            "[yellow]Cloud provider keys missing:[/yellow] "
+            + ", ".join(str(name) for name in missing)
+        )
+        console.print("Add one or more as environment variables or GitHub Actions secrets.")
 
 
 
