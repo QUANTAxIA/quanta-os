@@ -136,16 +136,24 @@ class LLMGateway:
              max_tokens: int = 4096) -> LLMResponse:
         if not messages:
             raise ValueError("messages must not be empty")
+        if len(messages) > 128:
+            raise ValueError("messages must contain at most 128 entries")
         if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or not 0 <= temperature <= 2:
             raise ValueError("temperature must be finite and between 0 and 2")
         if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1:
             raise ValueError("max_tokens must be a positive integer")
         valid_roles = {"system", "developer", "user", "assistant", "tool"}
+        total_content_chars = 0
         for message in messages:
             if message.role not in valid_roles:
                 raise ValueError(f"unsupported message role: {message.role}")
             if not isinstance(message.content, str) or not message.content.strip():
                 raise ValueError("message content must be a non-empty string")
+            if len(message.content) > 100_000:
+                raise ValueError("message content exceeds the 100000 character limit")
+            total_content_chars += len(message.content)
+        if total_content_chars > 500_000:
+            raise ValueError("total message content exceeds the 500000 character limit")
         failures: list[str] = []
         attempts = 0
         now = time.monotonic()
