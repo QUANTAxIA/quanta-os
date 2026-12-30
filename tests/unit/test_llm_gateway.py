@@ -100,3 +100,41 @@ def test_blank_message_content_rejected(content: str) -> None:
     gateway = LLMGateway([])
     with pytest.raises(ValueError, match="message content"):
         gateway.chat([ChatMessage("user", content)])
+
+
+@pytest.mark.parametrize("attempts", [1.5, "2", None])
+def test_non_integer_retry_count_rejected(attempts: object) -> None:
+    with pytest.raises(ValueError, match="max_attempts"):
+        LLMGateway(max_attempts_per_provider=attempts)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "ftp://provider.example/v1",
+        "https://user:password@provider.example/v1",
+        "https://provider.example/v1?token=secret",
+        "https://provider.example/v1#fragment",
+        "not-a-url",
+    ],
+)
+def test_unsafe_or_invalid_provider_url_rejected(base_url: str) -> None:
+    with pytest.raises(ValueError, match="base_url"):
+        LLMGateway([ProviderConfig("provider", base_url, "model", "secret")])
+
+
+@pytest.mark.parametrize("field", ["name", "base_url", "model", "api_key"])
+def test_empty_provider_fields_rejected(field: str) -> None:
+    values = {"name": "provider", "base_url": "https://provider.example/v1",
+              "model": "model", "api_key": "secret"}
+    values[field] = "  "
+    with pytest.raises(ValueError, match="non-empty strings"):
+        LLMGateway([ProviderConfig(**values)])
+
+
+def test_provider_health_does_not_expose_endpoint_or_credentials() -> None:
+    gateway = LLMGateway(
+        [ProviderConfig("provider", "https://private.example/v1", "model", "secret-token")]
+    )
+    assert "private.example" not in str(gateway.health())
+    assert "secret-token" not in str(gateway.health())
