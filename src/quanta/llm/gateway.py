@@ -6,6 +6,7 @@ never silently routes to a paid provider: only configured endpoints are eligible
 
 from __future__ import annotations
 
+import math
 import os
 import time
 from dataclasses import dataclass
@@ -71,9 +72,15 @@ class LLMGateway:
         cooldown_seconds: float = 30.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("timeout must be a finite positive number")
+        if isinstance(max_attempts_per_provider, bool) or max_attempts_per_provider < 1:
+            raise ValueError("max_attempts_per_provider must be a positive integer")
+        if not math.isfinite(cooldown_seconds) or cooldown_seconds < 0:
+            raise ValueError("cooldown_seconds must be finite and non-negative")
         self.providers = providers if providers is not None else providers_from_env()
         self.timeout = timeout
-        self.max_attempts_per_provider = max(1, max_attempts_per_provider)
+        self.max_attempts_per_provider = max_attempts_per_provider
         self.cooldown_seconds = cooldown_seconds
         self._cooldown: dict[str, float] = {}
         self._transport = transport
@@ -94,6 +101,16 @@ class LLMGateway:
              max_tokens: int = 4096) -> LLMResponse:
         if not messages:
             raise ValueError("messages must not be empty")
+        if not math.isfinite(temperature) or not 0 <= temperature <= 2:
+            raise ValueError("temperature must be finite and between 0 and 2")
+        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1:
+            raise ValueError("max_tokens must be a positive integer")
+        valid_roles = {"system", "developer", "user", "assistant", "tool"}
+        for message in messages:
+            if message.role not in valid_roles:
+                raise ValueError(f"unsupported message role: {message.role}")
+            if not isinstance(message.content, str) or not message.content.strip():
+                raise ValueError("message content must be a non-empty string")
         failures: list[str] = []
         attempts = 0
         now = time.monotonic()
