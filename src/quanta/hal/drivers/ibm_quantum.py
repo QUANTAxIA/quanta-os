@@ -47,13 +47,14 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
     async def discover_and_register(
         self, registry: QuantaHardwareRegistry
     ) -> list[QuantaDeviceManifest]:
-        service = self._connect()
-        backends = service.backends(simulator=False, operational=True)
+        # Provider discovery and metadata queries are blocking SDK operations too.
+        service = await asyncio.to_thread(self._connect)
+        backends = await asyncio.to_thread(service.backends, simulator=False, operational=True)
         registered: list[QuantaDeviceManifest] = []
 
         for backend in backends:
-            config = backend.configuration()
-            props = backend.properties()
+            config = await asyncio.to_thread(backend.configuration)
+            props = await asyncio.to_thread(backend.properties)
             coupling = [tuple(pair) for pair in (config.coupling_map or [])]
             t1_vals = [
                 value * 1e6
