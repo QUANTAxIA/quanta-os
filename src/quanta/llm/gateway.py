@@ -86,7 +86,7 @@ class LLMGateway:
         configured = providers if providers is not None else providers_from_env()
         for provider in configured:
             if not isinstance(provider, ProviderConfig):
-                raise ValueError("providers must contain ProviderConfig instances")
+                raise TypeError("providers must contain ProviderConfig instances")
             if any(
                 not isinstance(value, str) or not value.strip()
                 for value in (provider.name, provider.base_url, provider.model, provider.api_key)
@@ -107,7 +107,7 @@ class LLMGateway:
             ):
                 raise ValueError("provider base_url must be a valid HTTP(S) URL without userinfo, query, or fragment")
             if not isinstance(provider.enabled, bool) or not isinstance(provider.local, bool):
-                raise ValueError("provider enabled and local flags must be booleans")
+                raise TypeError("provider enabled and local flags must be booleans")
         self.providers = configured
         self.timeout = timeout
         self.max_attempts_per_provider = max_attempts_per_provider
