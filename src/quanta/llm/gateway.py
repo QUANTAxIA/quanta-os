@@ -94,7 +94,9 @@ class LLMGateway:
                 raise ValueError("provider name, base_url, model, and api_key must be non-empty strings")
             try:
                 parsed_url = urlsplit(provider.base_url)
-                parsed_url.port  # Force validation of malformed/out-of-range ports.
+                port = parsed_url.port
+                if port is not None and not 1 <= port <= 65535:
+                    raise ValueError("provider base_url port is out of range")
             except ValueError as exc:
                 raise ValueError("provider base_url must be a valid HTTP(S) URL") from exc
             if (
