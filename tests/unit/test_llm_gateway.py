@@ -162,3 +162,21 @@ def test_non_numeric_temperature_rejected(temperature: object) -> None:
 def test_malformed_provider_port_rejected(base_url: str) -> None:
     with pytest.raises(ValueError, match="base_url"):
         LLMGateway([ProviderConfig("provider", base_url, "model", "secret")])
+
+
+def test_health_reports_missing_cloud_credential_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    health = LLMGateway([]).health()
+    assert health["missing_credentials"] == [
+        "GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"
+    ]
+
+
+def test_health_reports_configured_credential_without_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "never-print-this")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    health = LLMGateway([]).health()
+    assert health["missing_credentials"] == ["GROQ_API_KEY", "OPENROUTER_API_KEY"]
+    assert "never-print-this" not in str(health)
