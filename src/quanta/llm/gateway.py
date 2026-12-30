@@ -11,6 +11,7 @@ import os
 import time
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -74,11 +75,36 @@ class LLMGateway:
     ) -> None:
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be a finite positive number")
-        if isinstance(max_attempts_per_provider, bool) or max_attempts_per_provider < 1:
+        if (
+            isinstance(max_attempts_per_provider, bool)
+            or not isinstance(max_attempts_per_provider, int)
+            or max_attempts_per_provider < 1
+        ):
             raise ValueError("max_attempts_per_provider must be a positive integer")
         if not math.isfinite(cooldown_seconds) or cooldown_seconds < 0:
             raise ValueError("cooldown_seconds must be finite and non-negative")
-        self.providers = providers if providers is not None else providers_from_env()
+        configured = providers if providers is not None else providers_from_env()
+        for provider in configured:
+            if not isinstance(provider, ProviderConfig):
+                raise ValueError("providers must contain ProviderConfig instances")
+            if any(
+                not isinstance(value, str) or not value.strip()
+                for value in (provider.name, provider.base_url, provider.model, provider.api_key)
+            ):
+                raise ValueError("provider name, base_url, model, and api_key must be non-empty strings")
+            parsed_url = urlsplit(provider.base_url)
+            if (
+                parsed_url.scheme not in {"http", "https"}
+                or not parsed_url.hostname
+                or parsed_url.username is not None
+                or parsed_url.password is not None
+                or parsed_url.query
+                or parsed_url.fragment
+            ):
+                raise ValueError("provider base_url must be a valid HTTP(S) URL without userinfo, query, or fragment")
+            if not isinstance(provider.enabled, bool) or not isinstance(provider.local, bool):
+                raise ValueError("provider enabled and local flags must be booleans")
+        self.providers = configured
         self.timeout = timeout
         self.max_attempts_per_provider = max_attempts_per_provider
         self.cooldown_seconds = cooldown_seconds
