@@ -42,7 +42,6 @@ def test_health_never_returns_api_keys() -> None:
     assert "example.com" not in health
 
 
-
 def test_http_status_failures_include_status_without_response_body() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(400, text="private provider error detail")
@@ -55,3 +54,49 @@ def test_http_status_failures_include_status_without_response_body() -> None:
         gateway.chat([ChatMessage("user", "hello")])
     assert "private provider error detail" not in str(exc.value)
     assert "secret" not in str(exc.value)
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
+def test_invalid_timeout_rejected(timeout: float) -> None:
+    with pytest.raises(ValueError, match="timeout"):
+        LLMGateway(timeout=timeout)
+
+
+@pytest.mark.parametrize("attempts", [0, -1, True])
+def test_invalid_retry_count_rejected(attempts: int) -> None:
+    with pytest.raises(ValueError, match="max_attempts"):
+        LLMGateway(max_attempts_per_provider=attempts)
+
+
+@pytest.mark.parametrize("cooldown", [-1, float("inf"), float("nan")])
+def test_invalid_cooldown_rejected(cooldown: float) -> None:
+    with pytest.raises(ValueError, match="cooldown"):
+        LLMGateway(cooldown_seconds=cooldown)
+
+
+@pytest.mark.parametrize("temperature", [-0.1, 2.1, float("inf"), float("nan")])
+def test_invalid_temperature_rejected(temperature: float) -> None:
+    gateway = LLMGateway([])
+    with pytest.raises(ValueError, match="temperature"):
+        gateway.chat([ChatMessage("user", "hello")], temperature=temperature)
+
+
+@pytest.mark.parametrize("max_tokens", [0, -1, 2.5, True])
+def test_invalid_max_tokens_rejected(max_tokens: int | float) -> None:
+    gateway = LLMGateway([])
+    with pytest.raises(ValueError, match="max_tokens"):
+        gateway.chat([ChatMessage("user", "hello")], max_tokens=max_tokens)
+
+
+@pytest.mark.parametrize("role", ["", "system-admin", "invalid"])
+def test_invalid_message_role_rejected(role: str) -> None:
+    gateway = LLMGateway([])
+    with pytest.raises(ValueError, match="unsupported message role"):
+        gateway.chat([ChatMessage(role, "hello")])
+
+
+@pytest.mark.parametrize("content", ["", "   "])
+def test_blank_message_content_rejected(content: str) -> None:
+    gateway = LLMGateway([])
+    with pytest.raises(ValueError, match="message content"):
+        gateway.chat([ChatMessage("user", content)])
