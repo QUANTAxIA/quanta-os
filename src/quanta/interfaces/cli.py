@@ -126,7 +126,7 @@ def llm_health() -> None:
     console.print(table)
     if not health["configured"]:
         console.print("[yellow]No inference providers configured.[/yellow]")
-    missing = health["missing_credentials"]
+    missing = health.get("missing_credentials", [])
     if missing:
         console.print(
             "[yellow]Cloud provider keys missing:[/yellow] "
