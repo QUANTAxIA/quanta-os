@@ -214,16 +214,20 @@ def main() -> int:
                 max_tokens=MAX_OUTPUT_TOKENS,
             )
         except LLMUnavailable as exc:
-            print(f"Diff correction provider pool unavailable: {exc}", file=sys.stderr)
-            return 3
+            # Provider throttling must not block baseline validation or turn a
+            # scheduled run into a false code failure. No patch was applied.
+            print(f"Diff correction provider pool unavailable; safely skipping task: {exc}", file=sys.stderr)
+            return 0
         print(f"Correction provider: {correction.provider}; model: {correction.model}")
         patch = normalize_patch(correction.content)
         if patch == "NO_SAFE_CHANGE":
             print("Agent declined to produce a safe patch.")
             return 0
         if len(patch) > 120_000 or not patch.startswith("diff --git "):
-            print("Rejected model output after one format correction.", file=sys.stderr)
-            return 3
+            # Treat malformed output as a rejected candidate, not a repository
+            # failure. The workflow continues to run mandatory quality gates.
+            print("Rejected model output after one format correction; no patch applied.", file=sys.stderr)
+            return 0
     rejection = validate_patch(patch)
     if rejection:
         print(f"Rejected model patch: {rejection}", file=sys.stderr)
