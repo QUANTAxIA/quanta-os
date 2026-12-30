@@ -118,8 +118,11 @@ class LLMGateway:
     def health(self) -> dict[str, Any]:
         """Report configured providers without exposing secrets."""
         now = time.monotonic()
+        cloud_key_names = ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
+        missing_credentials = [name for name in cloud_key_names if not os.getenv(name)]
         return {
             "configured": len(self.providers),
+            "missing_credentials": missing_credentials,
             "providers": [
                 {"name": p.name, "model": p.model, "local": p.local,
                  "cooling_down": self._cooldown.get(p.name, 0) > now}
