@@ -156,8 +156,8 @@ class QuantaKernelRuntime:
         """Probe registered devices with bounded parallelism and secret-safe result summaries."""
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("Health probe timeout must be finite and positive.")
-        if max_concurrency < 1:
-            raise ValueError("Health probe concurrency must be at least 1.")
+        if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int) or max_concurrency < 1:
+            raise ValueError("Health probe concurrency must be a positive integer.")
         semaphore = asyncio.Semaphore(max_concurrency)
 
         async def probe(manifest: QuantaDeviceManifest) -> dict[str, str]:
