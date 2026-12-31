@@ -7,7 +7,7 @@ import pytest
 
 from quanta.agents.memory.fabric import QuantaMemoryFabric
 from quanta.agents.runtime import QuantaAgentRuntime
-from quanta.llm.gateway import LLMGateway, ProviderConfig, LLMUnavailable
+from quanta.llm.gateway import LLMGateway, LLMUnavailable, ProviderConfig
 
 
 def gateway_with_handler(handler) -> LLMGateway:
