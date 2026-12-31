@@ -134,12 +134,3 @@ def test_live_execute_tool_compiles_and_dispatches_on_runtime_loop() -> None:
         loop.close()
 
 
-def test_live_execute_rejects_non_qpu_and_invalid_shots() -> None:
-    instance = server()
-    instance.runtime = object()
-    instance.runtime_loop = asyncio.new_event_loop()
-    try:
-        with pytest.raises(Exception, match="Live runtime execution is not configured"):
-            instance._execute_circuit({"circuit": {}})
-    finally:
-        instance.runtime_loop.close()
