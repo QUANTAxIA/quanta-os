@@ -41,6 +41,7 @@ def test_initialize_and_tools_list() -> None:
         "quanta.hardware.list",
         "quanta.runtime.health",
         "quanta.quantum.compile",
+        "quanta.quantum.simulate",
         "quanta.quantum.execute",
     }
 
@@ -457,3 +458,73 @@ def test_stdio_can_read_cancellation_while_tool_call_is_running() -> None:
         loop.call_soon_threadsafe(loop.stop)
         loop_thread.join(timeout=2)
         loop.close()
+
+
+def test_mcp_statevector_simulates_bell_circuit_locally() -> None:
+    instance = server()
+    instance.handle(request("initialize"))
+    result = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.quantum.simulate",
+                "arguments": {
+                    "circuit": {
+                        "num_qubits": 2,
+                        "operations": [
+                            {"gate": "h", "qubits": [0]},
+                            {"gate": "cx", "qubits": [0, 1]},
+                            {"gate": "measure", "qubits": [0]},
+                            {"gate": "measure", "qubits": [1]},
+                        ],
+                    },
+                    "shots": 512,
+                },
+            },
+        )
+    )
+    assert result is not None
+    output = result["result"]["structuredContent"]
+    assert output["simulator"] == "qiskit-statevector"
+    assert output["qubits"] == 2
+    assert output["shots"] == 512
+    assert set(output["counts"]) <= {"00", "11"}
+    assert sum(output["counts"].values()) == 512
+
+
+def test_statevector_rejects_large_and_mid_circuit_measurement() -> None:
+    instance = server()
+    instance.handle(request("initialize"))
+    large = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.quantum.simulate",
+                "arguments": {"circuit": {"num_qubits": 21, "operations": []}},
+            },
+        )
+    )
+    assert large is not None
+    assert large["result"]["isError"] is True
+    assert "20 qubits" in large["result"]["content"][0]["text"]
+
+    mid_measure = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.quantum.simulate",
+                "arguments": {
+                    "circuit": {
+                        "num_qubits": 1,
+                        "operations": [
+                            {"gate": "measure", "qubits": [0]},
+                            {"gate": "x", "qubits": [0]},
+                        ],
+                    }
+                },
+            },
+        )
+    )
+    assert mid_measure is not None
+    assert mid_measure["result"]["isError"] is True
+    assert "terminal measurements" in mid_measure["result"]["content"][0]["text"]
