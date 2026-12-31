@@ -47,9 +47,9 @@ Keep `.env` out of version control and restrict file permissions. The container 
 ## Durable agent memory
 
 \`\`\`python
-from quanta.agents.memory.fabric import QuantaMemoryFabric
-
 import os
+
+from quanta.agents.memory.fabric import QuantaMemoryFabric
 
 memory = QuantaMemoryFabric(
     qvm_serial="QVM-LOCAL",
