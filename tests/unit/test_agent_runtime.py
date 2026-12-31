@@ -1,5 +1,7 @@
 """Tests for bounded LLM agent task execution and episodic memory integration."""
 
+import json
+
 import httpx
 import pytest
 
@@ -22,7 +24,7 @@ def test_agent_runner_records_completed_task_and_reuses_memory_context() -> None
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal response_number
         payload = request.read().decode()
-        data = __import__("json").loads(payload)
+        data = json.loads(payload)
         seen_messages.append(data["messages"])
         response_number += 1
         return httpx.Response(
@@ -51,7 +53,7 @@ def test_agent_runner_can_disable_memory_context() -> None:
     seen: list[list[dict[str, str]]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(__import__("json").loads(request.read().decode())["messages"])
+        seen.append(json.loads(request.read().decode())["messages"])
         return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
 
     memory = QuantaMemoryFabric(qvm_serial="QVM-AGENT")
@@ -66,8 +68,14 @@ def test_agent_runner_rejects_duplicate_ids_and_bounds_prompts() -> None:
     runner = QuantaAgentRuntime("AGENT-3", LLMGateway([]), QuantaMemoryFabric("QVM-AGENT"))
     with pytest.raises(ValueError, match="prompt exceeds"):
         runner.run_task("x" * 100_001)
+    gateway = gateway_with_handler(
+        lambda request: httpx.Response(
+            200, json={"choices": [{"message": {"content": "ok"}}]}
+        )
+    )
+    runner = QuantaAgentRuntime("AGENT-3", gateway, QuantaMemoryFabric("QVM-AGENT"))
+    runner.run_task("task", task_id="duplicate")
     with pytest.raises(ValueError, match="already exists"):
-        runner.run_task("task", task_id="duplicate")
         runner.run_task("task", task_id="duplicate")
 
 
