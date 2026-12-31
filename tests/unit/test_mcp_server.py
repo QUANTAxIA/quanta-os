@@ -97,6 +97,7 @@ class TestQPUDriver(QuantaHardwareDriver):
     async def execute_workload(self, manifest: Any, payload: dict[str, Any]) -> dict[str, Any]:
         assert payload["shots"] == 32
         assert "OPENQASM 3" in payload["openqasm3"]
+        assert "cx" in payload["openqasm3"]
         return {"job_id": "fake-job", "counts": {"0": 16, "1": 16}}
 
     async def health_probe(self, manifest: Any) -> dict[str, Any]:
@@ -115,7 +116,7 @@ def test_live_execute_tool_compiles_and_dispatches_through_kernel_and_hal() -> N
         provider_fingerprint="test-qpu",
         internal_driver_id=driver.driver_id,
         internal_endpoint_ref="test-backend",
-        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=1, basis_gates=["h"]),
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=2, basis_gates=["h"]),
     )
     runtime = QuantaKernelRuntime(registry=registry, drivers=[driver])
     loop = asyncio.new_event_loop()
@@ -127,8 +128,13 @@ def test_live_execute_tool_compiles_and_dispatches_through_kernel_and_hal() -> N
         result = instance._execute_circuit(
             {
                 "circuit": {
-                    "num_qubits": 1,
-                    "operations": [{"gate": "h", "qubits": [0]}, {"gate": "measure", "qubits": [0]}],
+                    "num_qubits": 2,
+                    "operations": [
+                        {"gate": "h", "qubits": [0]},
+                        {"gate": "cx", "qubits": [0, 1]},
+                        {"gate": "measure", "qubits": [0]},
+                        {"gate": "measure", "qubits": [1]},
+                    ],
                 },
                 "backend_serial": manifest.serial_number,
                 "shots": 32,
