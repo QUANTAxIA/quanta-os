@@ -10,6 +10,7 @@ import httpx
 
 from quanta.agents.memory.fabric import QuantaMemoryFabric
 from quanta.agents.runtime import QuantaAgentRuntime
+from quanta.core.jobs import QuantaJobManager
 from quanta.core.registry import DeviceClass, QuantaHardwareRegistry, QuantumSpecs
 from quanta.core.runtime import QuantaKernelRuntime
 from quanta.hal.base import QuantaHardwareDriver
@@ -46,6 +47,9 @@ def test_initialize_and_tools_list() -> None:
         "quanta.quantum.compile",
         "quanta.quantum.optimize",
         "quanta.quantum.simulate",
+        "quanta.quantum.submit",
+        "quanta.job.status",
+        "quanta.job.cancel",
         "quanta.quantum.execute",
     }
 
@@ -719,3 +723,71 @@ def test_mcp_cancellation_stops_llm_failover_and_prevents_response_delivery() ->
     response = result_holder["response"]
     assert response["result"]["isError"] is True
     assert "cancelled by MCP client" in response["result"]["content"][0]["text"]
+
+
+def test_mcp_quantum_submit_and_job_status_are_persistent() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=b"mcp-test-secret-0123456789")
+    driver = TestQPUDriver()
+    manifest = registry.register_device(
+        device_class=DeviceClass.QPU,
+        architecture_code="SC",
+        generation=1,
+        region="test",
+        cluster="jobs",
+        provider_fingerprint="job-test-qpu",
+        internal_driver_id=driver.driver_id,
+        internal_endpoint_ref="job-test-backend",
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=2, basis_gates=["h"]),
+    )
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[driver])
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    manager = QuantaJobManager(runtime)
+    instance = QuantaMCPServer(
+        registry, runtime=runtime, runtime_loop=loop, job_manager=manager
+    )
+    try:
+        asyncio.run_coroutine_threadsafe(runtime.start(discover_hardware=False), loop).result(timeout=3)
+        instance.handle(request("initialize"))
+        submitted = instance.handle(
+            request(
+                "tools/call",
+                {
+                    "name": "quanta.quantum.submit",
+                    "arguments": {
+                        "circuit": {
+                            "num_qubits": 2,
+                            "operations": [
+                                {"gate": "h", "qubits": [0]},
+                                {"gate": "cx", "qubits": [0, 1]},
+                                {"gate": "measure", "qubits": [0]},
+                                {"gate": "measure", "qubits": [1]},
+                            ],
+                        },
+                        "backend_serial": manifest.serial_number,
+                        "shots": 32,
+                        "job_id": "mcp-job-1",
+                    },
+                },
+            )
+        )
+        assert submitted is not None
+        assert submitted["result"]["structuredContent"]["job_id"] == "mcp-job-1"
+        asyncio.run_coroutine_threadsafe(asyncio.sleep(0.05), loop).result(timeout=1)
+        status = instance.handle(
+            request(
+                "tools/call",
+                {"name": "quanta.job.status", "arguments": {"job_id": "mcp-job-1"}},
+            )
+        )
+        assert status is not None
+        result = status["result"]["structuredContent"]
+        assert result["status"] == "SUCCEEDED"
+        assert result["result"]["counts"] == {"0": 16, "1": 16}
+    finally:
+        asyncio.run_coroutine_threadsafe(manager.shutdown(), loop).result(timeout=3)
+        asyncio.run_coroutine_threadsafe(runtime.stop(), loop).result(timeout=3)
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(timeout=2)
+        loop.close()
