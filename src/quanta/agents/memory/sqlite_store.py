@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -26,7 +27,9 @@ class SQLiteMemoryStore:
         key_fingerprint = hashlib.sha256(key_bytes).hexdigest() if key_bytes is not None else "plaintext"
         if self.database_path == ":memory:":
             raise ValueError("SQLiteMemoryStore requires a file path for durable storage.")
-        Path(self.database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+        Path(self.database_path).expanduser().resolve().parent.mkdir(
+            parents=True, exist_ok=True, mode=0o700
+        )
         self._lock = RLock()
         with self._connection() as connection:
             connection.execute(
@@ -79,6 +82,7 @@ class SQLiteMemoryStore:
                 )
             elif current["config_value"] != key_fingerprint:
                 raise ValueError("Memory database encryption mode or key does not match configuration.")
+        os.chmod(self.database_path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10.0)
