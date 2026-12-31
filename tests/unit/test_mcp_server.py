@@ -223,3 +223,17 @@ def test_mcp_llm_chat_reports_missing_provider_without_secrets() -> None:
     assert result is not None
     assert result["result"]["isError"] is True
     assert "No configured LLM provider" in result["result"]["content"][0]["text"]
+
+
+def test_stdio_caps_oversized_json_response() -> None:
+    instance = server()
+    instance.handle = lambda request: {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {"data": "x" * 5_000_001},
+    }
+    output = io.BytesIO()
+    instance.serve_stdio(io.BytesIO(b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n'), output)
+    reply = json.loads(output.getvalue())
+    assert reply["error"]["code"] == -32603
+    assert "5 MiB limit" in reply["error"]["message"]
