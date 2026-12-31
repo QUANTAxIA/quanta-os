@@ -41,6 +41,7 @@ def test_initialize_and_tools_list() -> None:
         "quanta.hardware.list",
         "quanta.runtime.health",
         "quanta.quantum.compile",
+        "quanta.quantum.optimize",
         "quanta.quantum.simulate",
         "quanta.quantum.execute",
     }
@@ -546,3 +547,78 @@ def test_statevector_rejects_large_and_mid_circuit_measurement() -> None:
     assert mid_measure is not None
     assert mid_measure["result"]["isError"] is True
     assert "terminal measurements" in mid_measure["result"]["content"][0]["text"]
+
+
+def test_mcp_qiskit_optimizer_returns_openqasm_and_metrics() -> None:
+    instance = server()
+    instance.handle(request("initialize"))
+    result = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.quantum.optimize",
+                "arguments": {
+                    "circuit": {
+                        "num_qubits": 2,
+                        "operations": [
+                            {"gate": "h", "qubits": [0]},
+                            {"gate": "cx", "qubits": [0, 1]},
+                            {"gate": "measure", "qubits": [0]},
+                            {"gate": "measure", "qubits": [1]},
+                        ],
+                    },
+                    "optimization_level": 3,
+                },
+            },
+        )
+    )
+    assert result is not None
+    output = result["result"]["structuredContent"]
+    assert "OPENQASM 3" in output["openqasm3"]
+    assert output["num_qubits"] == 2
+    assert output["optimization_level"] == 3
+    assert output["operation_count"] > 0
+
+
+def test_mcp_optimizer_applies_registered_qpu_constraints() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=b"mcp-test-secret-0123456789")
+    manifest = registry.register_device(
+        device_class=DeviceClass.QPU,
+        architecture_code="SC",
+        generation=1,
+        region="test",
+        cluster="optimize",
+        provider_fingerprint="opt-qpu",
+        internal_driver_id="opt-driver",
+        internal_endpoint_ref="opt-backend",
+        quantum_specs=QuantumSpecs(
+            architecture="SC",
+            qubit_count=2,
+            basis_gates=["h", "cx"],
+            coupling_map=[(0, 1)],
+        ),
+    )
+    instance = QuantaMCPServer(registry)
+    instance.handle(request("initialize"))
+    result = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.quantum.optimize",
+                "arguments": {
+                    "circuit": {
+                        "num_qubits": 2,
+                        "operations": [
+                            {"gate": "h", "qubits": [0]},
+                            {"gate": "cx", "qubits": [0, 1]},
+                            {"gate": "measure", "qubits": [0]},
+                            {"gate": "measure", "qubits": [1]},
+                        ],
+                    },
+                    "backend_serial": manifest.serial_number,
+                },
+            },
+        )
+    )
+    assert result is not None
+    assert result["result"]["structuredContent"]["backend_serial"] == manifest.serial_number
