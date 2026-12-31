@@ -7,7 +7,7 @@ import pytest
 from cryptography.fernet import Fernet
 
 from quanta.agents.memory.fabric import QuantaMemoryFabric
-from quanta.agents.runtime import QuantaAgentRuntime
+from quanta.agents.runtime import AgentTool, QuantaAgentRuntime
 from quanta.llm.gateway import LLMGateway, LLMUnavailable, ProviderConfig
 
 
@@ -118,3 +118,108 @@ def test_agent_task_idempotency_survives_memory_reconstruction(tmp_path) -> None
     )
     with pytest.raises(ValueError, match="already exists in persistent memory"):
         restarted_runner.run_task("persist this task", task_id="durable-task")
+
+
+def test_agent_runtime_executes_registered_tool_and_returns_final_answer() -> None:
+    requests: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.read().decode())
+        requests.append(payload)
+        if len(requests) == 1:
+            message = {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call-list",
+                        "type": "function",
+                        "function": {"name": "quanta.test.list", "arguments": "{}"},
+                    }
+                ],
+            }
+        else:
+            assert payload["messages"][-1]["role"] == "tool"
+            assert payload["messages"][-1]["tool_call_id"] == "call-list"
+            assert payload["messages"][-1]["content"] == '{"count":3}'
+            message = {"content": "There are three resources."}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    runner = QuantaAgentRuntime(
+        "AGENT-TOOLS", gateway_with_handler(handler), QuantaMemoryFabric("QVM-AGENT")
+    )
+    runner.register_tool(
+        AgentTool(
+            name="quanta.test.list",
+            description="List test resources.",
+            input_schema={
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": False,
+            },
+            handler=lambda arguments: {"count": 3},
+        )
+    )
+    result = runner.run_task("count resources", task_id="tool-task")
+    assert result.response == "There are three resources."
+    assert result.tools_used == ("quanta.test.list",)
+    assert result.tool_calls == 1
+    assert runner.memory.has_episode("tool-task")
+
+
+def test_agent_runtime_requires_explicit_approval_for_hardware_tool() -> None:
+    executed = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.read().decode())
+        if len(payload["messages"]) == 1 or payload["messages"][-1]["role"] == "user":
+            message = {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call-qpu",
+                        "type": "function",
+                        "function": {
+                            "name": "quanta.test.execute",
+                            "arguments": '{"shots":1}',
+                        },
+                    }
+                ],
+            }
+        else:
+            assert "approval" in payload["messages"][-1]["content"].lower()
+            message = {"content": "No hardware job was submitted."}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    def execute(arguments: dict[str, object]) -> dict[str, object]:
+        nonlocal executed
+        executed = True
+        return {"submitted": True}
+
+    runner = QuantaAgentRuntime(
+        "AGENT-APPROVAL", gateway_with_handler(handler), QuantaMemoryFabric("QVM-AGENT")
+    )
+    runner.register_tool(
+        AgentTool(
+            name="quanta.test.safe",
+            description="A safe tool.",
+            input_schema={"type": "object", "properties": {}, "required": []},
+            handler=lambda arguments: {"ok": True},
+        )
+    )
+    runner.register_tool(
+        AgentTool(
+            name="quanta.test.execute",
+            description="Submit a QPU workload.",
+            input_schema={
+                "type": "object",
+                "properties": {"shots": {"type": "integer"}},
+                "required": ["shots"],
+            },
+            handler=execute,
+            requires_hardware_approval=True,
+        )
+    )
+    result = runner.run_task("try running a QPU job", task_id="approval-task")
+    assert result.response == "No hardware job was submitted."
+    assert executed is False
