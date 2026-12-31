@@ -49,10 +49,16 @@ Keep `.env` out of version control and restrict file permissions. The container 
 \`\`\`python
 from quanta.agents.memory.fabric import QuantaMemoryFabric
 
-memory = QuantaMemoryFabric(qvm_serial="QVM-LOCAL", database_path="./quanta-memory.db")
+import os
+
+memory = QuantaMemoryFabric(
+    qvm_serial="QVM-LOCAL",
+    database_path="./quanta-memory.db",
+    encryption_key=os.environ["QUANTA_MEMORY_KEY"],
+)
 \`\`\`
 
-Episodes are append-once and duplicate IDs fail. Skill capsules require peer approval before persistence. This is local persistence; distributed replication and encryption-at-rest are not implemented.
+Episodes are append-once and duplicate IDs fail. Skill capsules require peer approval before persistence. This is local persistence. Pass a Fernet key to encrypt episodic/skill payloads at rest; generate one with python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' and store it in a secret manager. Indexed identifiers, QBus URI, timestamps, and guild metadata remain plaintext; key rotation and distributed replication are not implemented.
 
 ## Development
 
