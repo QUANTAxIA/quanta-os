@@ -21,7 +21,7 @@ from qiskit.quantum_info import Statevector  # type: ignore[import-untyped]
 from qiskit.transpiler import CouplingMap, TranspilerError  # type: ignore[import-untyped]
 
 from quanta.agents.memory.fabric import QuantaMemoryFabric
-from quanta.agents.runtime import QuantaAgentRuntime
+from quanta.agents.runtime import AgentTool, QuantaAgentRuntime
 from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
 from quanta.core.jobs import QuantaJobManager
 from quanta.core.registry import QuantaHardwareRegistry
@@ -88,6 +88,7 @@ class QuantaMCPServer:
                             "include_memory": {"type": "boolean"},
                             "temperature": {"type": "number", "minimum": 0, "maximum": 2},
                             "max_tokens": {"type": "integer", "minimum": 1, "maximum": 32768},
+                            "allow_hardware_execution": {"type": "boolean"},
                         },
                         "required": ["prompt"],
                         "additionalProperties": False,
@@ -277,6 +278,7 @@ class QuantaMCPServer:
                 temperature=arguments.get("temperature", 0.2),
                 max_tokens=arguments.get("max_tokens", 4096),
                 cancellation_event=getattr(self._request_context, "cancel_event", None),
+                allow_hardware_execution=arguments.get("allow_hardware_execution", False),
             )
         except LLMCancelled as exc:
             raise MCPProtocolError(-32001, "Agent task cancelled by MCP client.") from exc
@@ -293,6 +295,8 @@ class QuantaMCPServer:
             "attempts": result.attempts,
             "latency_ms": result.latency_ms,
             "memory_recorded": True,
+            "tools_used": list(result.tools_used),
+            "tool_calls": result.tool_calls,
         }
 
     def _llm_chat(self, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -776,7 +780,7 @@ class QuantaMCPServer:
             if not isinstance(arguments, dict):
                 raise MCPProtocolError(-32602, "Tool arguments must be an object.")
             allowed_by_tool = {
-                "quanta.agent.run": {"prompt", "task_id", "include_memory", "temperature", "max_tokens"},
+                "quanta.agent.run": {"prompt", "task_id", "include_memory", "temperature", "max_tokens", "allow_hardware_execution"},
                 "quanta.llm.chat": {"messages", "temperature", "max_tokens"},
                 "quanta.hardware.list": set(),
                 "quanta.runtime.health": set(),
