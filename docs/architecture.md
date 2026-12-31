@@ -28,6 +28,10 @@ RemoteComputeNodeDriver accepts endpoint objects with url, auth_token, optional 
 
 The stdlib reference daemon implements inventory, execute and health routes, constant-time bearer-token comparison, bounded JSON and pluggable callbacks. It does not emulate hardware or bundle a GPU/TPU engine. Deploy behind trusted HTTPS or a private tunnel with a real executor.
 
+## Deployment baseline
+
+The Docker image is multi-stage built and runs the MCP process as a non-root user. It uses stdio and publishes no network port. Provider credentials are injected through environment variables; production orchestration should use a managed secret store, restrict filesystem access, and apply organization-specific egress policy. The reference image does not include a GPU runtime, quantum hardware SDK credentials, or a persistent job database.
+
 ## Current gaps
 
 - MCP stdio server exposes hardware inventory, validated OpenQASM compilation, and explicit live QPU execution via the kernel runtime. MCP client integration, network transports, and distributed job persistence are not implemented.
