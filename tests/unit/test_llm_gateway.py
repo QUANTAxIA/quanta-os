@@ -411,3 +411,26 @@ def test_gateway_observes_cancellation_before_provider_request() -> None:
     with pytest.raises(LLMCancelled, match="cancelled"):
         gateway.chat([ChatMessage("user", "hello")], cancellation_event=cancellation)
     assert called is False
+
+
+def test_gateway_does_not_fail_over_to_next_provider_after_cancellation() -> None:
+    cancellation = threading.Event()
+    called: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        called.append(request.url.host)
+        cancellation.set()
+        return httpx.Response(503, json={"error": "busy"})
+
+    gateway = LLMGateway(
+        [
+            ProviderConfig("first", "https://first.example/v1", "model", "key"),
+            ProviderConfig("second", "https://second.example/v1", "model", "key"),
+        ],
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(LLMCancelled, match="cancelled"):
+        gateway.chat(
+            [ChatMessage("user", "hello")], cancellation_event=cancellation
+        )
+    assert called == ["first.example"]
