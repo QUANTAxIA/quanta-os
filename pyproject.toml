@@ -46,6 +46,7 @@ dev = [
 
 [project.scripts]
 quanta-sh = "quanta.interfaces.cli:app"
+quanta-mcp = "quanta.interfaces.mcp:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/quanta"]
