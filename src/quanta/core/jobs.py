@@ -269,7 +269,11 @@ class QuantaJobManager:
             await task
         except asyncio.CancelledError:
             pass
-        return self.store.get(job_id)
+        record = self.store.get(job_id)
+        if record.status in ACTIVE_STATES:
+            self.store.update(job_id, "CANCELLED", error="Job cancelled before execution began.")
+            record = self.store.get(job_id)
+        return record
 
     async def shutdown(self) -> None:
         """Cancel all active jobs and close the local status database."""
