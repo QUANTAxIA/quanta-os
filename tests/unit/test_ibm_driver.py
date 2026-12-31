@@ -87,7 +87,11 @@ async def test_ibm_workload_cancels_remote_job_when_runtime_timeout_cancels(
     driver = IBMQuantumQPUDriver(token="test-token")
     driver._service = FakeService()
     manifest = QuantaDeviceManifest.model_construct(
-        serial_number="QPU-SC-TEST", qbus_uri="qbus://test", internal_endpoint_ref="backend-test"
+        serial_number="QPU-SC-TEST",
+        qbus_uri="qbus://test",
+        internal_endpoint_ref="backend-test",
+        internal_driver_id=driver.driver_id,
+        device_class=DeviceClass.QPU,
     )
 
     with pytest.raises(TimeoutError):
@@ -119,7 +123,11 @@ async def test_ibm_cancels_remote_job_if_cancelled_during_submission(
     driver = IBMQuantumQPUDriver(token="test-token")
     driver._service = FakeService()
     manifest = QuantaDeviceManifest.model_construct(
-        serial_number="QPU-SC-TEST", qbus_uri="qbus://test", internal_endpoint_ref="backend-test"
+        serial_number="QPU-SC-TEST",
+        qbus_uri="qbus://test",
+        internal_endpoint_ref="backend-test",
+        internal_driver_id=driver.driver_id,
+        device_class=DeviceClass.QPU,
     )
 
     task = asyncio.create_task(
