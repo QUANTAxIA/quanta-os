@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from quanta.llm.gateway import ChatMessage, LLMGateway, LLMResponse, LLMUnavailable, ProviderConfig
+from quanta.llm.gateway import ChatMessage, LLMGateway, LLMResponse, LLMUnavailable, ProviderConfig, providers_from_env
 
 
 def test_skips_first_provider_after_rate_limit() -> None:
@@ -344,3 +344,41 @@ def test_local_provider_cannot_use_remote_http_endpoint() -> None:
         LLMGateway(
             [ProviderConfig("ollama", "http://gpu-worker.example/v1", "model", "local", local=True)]
         )
+
+
+def test_environment_provider_order_is_free_first_and_models_are_configurable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-key")
+    monkeypatch.setenv("GROQ_API_KEY", "groq-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-key")
+    monkeypatch.setenv("QUANTA_LLM_PROVIDER_ORDER", "openrouter,ollama,groq,gemini")
+    monkeypatch.setenv("OPENROUTER_MODEL", "openrouter/free")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
+    providers = providers_from_env()
+    assert [provider.name for provider in providers] == ["openrouter", "ollama", "groq", "gemini"]
+    assert providers[0].model == "openrouter/free"
+    assert providers[1].local is True
+    assert providers[2].model == "openai/gpt-oss-120b"
+    assert providers[3].model == "gemini-3.8-flash"
+
+
+@pytest.mark.parametrize("order", ["gemini,gemini", "unknown", "openrouter,not-a-provider"])
+def test_environment_provider_order_rejects_duplicates_and_unknowns(
+    monkeypatch: pytest.MonkeyPatch, order: str
+) -> None:
+    monkeypatch.setenv("QUANTA_LLM_PROVIDER_ORDER", order)
+    with pytest.raises(ValueError, match="duplicate or unknown"):
+        providers_from_env()
+
+
+def test_gateway_reads_timeout_limit_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QUANTA_LLM_TIMEOUT_SECONDS", "12.5")
+    assert LLMGateway([]).timeout == 12.5
+
+
+def test_gateway_rejects_invalid_environment_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QUANTA_LLM_TIMEOUT_SECONDS", "fast")
+    with pytest.raises(ValueError, match="QUANTA_LLM_TIMEOUT_SECONDS"):
+        LLMGateway([])
