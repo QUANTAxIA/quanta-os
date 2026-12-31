@@ -321,6 +321,7 @@ class LLMGateway:
                         self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                         break
                     parsed_tool_calls: list[LLMToolCall] = []
+                    call_ids: set[str] = set()
                     for raw_call in raw_tool_calls:
                         if not isinstance(raw_call, dict):
                             raise ValueError("invalid tool call")
@@ -336,11 +337,13 @@ class LLMGateway:
                             not isinstance(call_id, str)
                             or not call_id
                             or len(call_id) > 128
+                            or call_id in call_ids
                             or not isinstance(name, str)
                             or not name
                             or not isinstance(arguments, dict)
                         ):
                             raise ValueError("invalid tool call fields")
+                        call_ids.add(call_id)
                         parsed_tool_calls.append(LLMToolCall(call_id, name, arguments))
                     if not content.strip() and not parsed_tool_calls:
                         failures.append(f"{provider.name}: empty response")
