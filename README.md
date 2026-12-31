@@ -11,11 +11,11 @@
 - **Agent services:** signed agent identity, guild directory, federated coordination, and memory fabric with optional SQLite persistence for episodic records and peer-approved skills.
 - **LLM gateway:** provider-neutral routing/failover for Gemini, Groq, OpenRouter and local Ollama. Configure provider keys in environment variables; quotas and model availability are external and may change.
 - **Quantum workflow:** typed portable circuit IR and a Qiskit circuit compiler with gate, qubit, parameter, basis-gate and connectivity validation.
-- **Developer interface:** quanta-sh commands for provider configuration, live runtime health, and explicitly labeled bootstrap hardware/swarm examples.
+- **Developer interface:** quanta-sh diagnostics plus quanta-mcp, an MCP stdio server exposing safe hardware inventory and validated circuit compilation tools.
 
 ## Current limitations
 
-MCP integration, hardware-aware optimization/transpilation, distributed memory replication, secure aggregation, differential privacy, and production GPU/TPU execution are not implemented. The federated engine is a validated local FedAvg coordinator, not a privacy-preserving distributed training system. lsqdev and qswarm show bootstrap examples, not live resources.
+MCP client integration, hardware-aware optimization/transpilation, distributed memory replication, secure aggregation, differential privacy, and production GPU/TPU execution are not implemented. The federated engine is a validated local FedAvg coordinator, not a privacy-preserving distributed training system. lsqdev and qswarm show bootstrap examples, not live resources.
 
 The project is an experimental research framework, not a production operating system or a guarantee of quantum hardware access.
 
@@ -47,7 +47,7 @@ pytest -q
 python -m build --no-isolation
 \`\`\`
 
-CI runs lint, strict type checking, tests, package build, and dependency audit on pushes and pull requests. Engineering changes are developed and reviewed directly; there is no scheduled autonomous patch/repair loop.
+CI runs lint, strict type checking, tests, package build, and dependency audit on pushes and pull requests. Engineering changes are developed and reviewed directly; there is no scheduled autonomous patch/repair loop. The quanta-mcp command uses stdio, requires QUANTA_KERNEL_SECRET, and discovers providers configured by IBM_QUANTUM_TOKEN and QUANTA_REMOTE_WORKERS.
 
 ## Policies
 
