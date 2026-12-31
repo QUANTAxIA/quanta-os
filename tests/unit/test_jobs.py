@@ -45,12 +45,13 @@ async def test_job_manager_persists_success_and_result_across_restart(tmp_path: 
     database = tmp_path / "jobs.db"
     runtime = FakeRuntime()
     manager = QuantaJobManager(runtime, database_path=database)
-    created = await manager.submit(qpu_manifest(), {"shots": 10}, job_id="job-success")
+    manifest = qpu_manifest()
+    created = await manager.submit(manifest, {"shots": 10}, job_id="job-success")
     assert created.status == "QUEUED"
     await asyncio.sleep(0.05)
     completed = await manager.status("job-success")
     assert completed.status == "SUCCEEDED"
-    assert completed.result == {"counts": {"00": 10}, "device": "QPU-JOB-TEST"}
+    assert completed.result == {"counts": {"00": 10}, "device": manifest.serial_number}
     await manager.shutdown()
 
     restarted = QuantaJobManager(FakeRuntime(), database_path=database)
