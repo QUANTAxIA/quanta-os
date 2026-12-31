@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from quanta.agents.memory.fabric import EpisodicRecord, QuantaMemoryFabric
-from quanta.llm.gateway import ChatMessage, LLMGateway
+from quanta.llm.gateway import ChatMessage, LLMCancelled, LLMGateway
 
 
 @dataclass(frozen=True)
@@ -87,6 +87,7 @@ class QuantaAgentRuntime:
         include_memory: bool = True,
         temperature: float = 0.2,
         max_tokens: int = 4096,
+        cancellation_event: threading.Event | None = None,
     ) -> AgentTaskResult:
         """Run one task; completed task IDs are not executed twice in this process."""
         if not isinstance(prompt, str) or not prompt.strip():
@@ -116,7 +117,10 @@ class QuantaAgentRuntime:
             messages = self._memory_messages() if include_memory else []
             messages.append(ChatMessage(role="user", content=prompt))
             response = self.gateway.chat(
-                messages, temperature=float(temperature), max_tokens=max_tokens
+                messages,
+                temperature=float(temperature),
+                max_tokens=max_tokens,
+                cancellation_event=cancellation_event,
             )
             latency_ms = (time.monotonic() - started) * 1000
             self.memory.record_episode(
