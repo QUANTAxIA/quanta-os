@@ -19,7 +19,5 @@ venv/
 *.sqlite
 *.sqlite3
 
-# Autonomous workflow transient patch and gate logs
-.autonomous-change.patch
-.autonomous-repair.patch
+# Local CI diagnostics
 quality-gate*.log
