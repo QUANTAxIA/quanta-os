@@ -145,3 +145,10 @@ def test_sqlite_memory_database_is_owner_only(tmp_path) -> None:
     database = tmp_path / "private-memory.db"
     QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(database))
     assert stat.S_IMODE(database.stat().st_mode) == 0o600
+
+
+def test_in_memory_memory_rejects_duplicate_episode_id() -> None:
+    fabric = QuantaMemoryFabric(qvm_serial="QVM-TEST")
+    fabric.record_episode(episode(1))
+    with pytest.raises(ValueError, match="already exists"):
+        fabric.record_episode(episode(1))
