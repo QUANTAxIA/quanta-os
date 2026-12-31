@@ -136,11 +136,27 @@ class SQLiteJobStore:
     ) -> None:
         if status not in ACTIVE_STATES | TERMINAL_STATES:
             raise ValueError(f"Unsupported job state: {status}")
+        if result is not None and status != "SUCCEEDED":
+            raise ValueError("Only successful quantum jobs may persist a result.")
+        if error is not None and status not in {"FAILED", "CANCELLED", "INTERRUPTED"}:
+            raise ValueError("Only failed, cancelled, or interrupted jobs may persist an error.")
         result_json = json.dumps(result, allow_nan=False, separators=(",", ":")) if result is not None else None
         if result_json is not None and len(result_json.encode("utf-8")) > 5_000_000:
             raise ValueError("Quantum job result exceeds the 5 MiB persistence limit.")
         with self._connection() as connection:
-            cursor = connection.execute(
+            row = connection.execute(
+                "SELECT status FROM quantum_jobs WHERE job_id = ?", (job_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"Unknown job ID: {job_id}")
+            current = row["status"]
+            allowed_transitions = {
+                "QUEUED": {"RUNNING", "CANCELLED", "FAILED", "INTERRUPTED"},
+                "RUNNING": {"SUCCEEDED", "FAILED", "CANCELLED", "INTERRUPTED"},
+            }
+            if status != current and status not in allowed_transitions.get(current, set()):
+                raise ValueError(f"Invalid quantum job state transition: {current} -> {status}")
+            connection.execute(
                 """
                 UPDATE quantum_jobs
                 SET status = ?, updated_at = ?, result_json = ?, error = ?
@@ -148,8 +164,6 @@ class SQLiteJobStore:
                 """,
                 (status, self._now(), result_json, error, job_id),
             )
-            if cursor.rowcount != 1:
-                raise KeyError(f"Unknown job ID: {job_id}")
 
     def get(self, job_id: str) -> QuantaJob:
         with self._connection() as connection:
