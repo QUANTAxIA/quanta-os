@@ -313,3 +313,15 @@ def test_rejects_oversized_provider_response() -> None:
     )
     with pytest.raises(LLMUnavailable, match="response exceeds 1000000 character limit"):
         gateway.chat([ChatMessage("user", "hello")])
+
+
+def test_rejects_oversized_raw_provider_response_body_before_json_parsing() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"x" * 5_000_001)
+
+    gateway = LLMGateway(
+        [ProviderConfig("provider", "https://provider.example/v1", "model", "secret")],
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(LLMUnavailable, match="response body exceeds 5000000 byte limit"):
+        gateway.chat([ChatMessage("user", "hello")])
