@@ -213,7 +213,7 @@ class QuantaJobManager:
         shots = payload.get("shots", 4096)
         if isinstance(shots, bool) or not isinstance(shots, int) or not 1 <= shots <= 100000:
             raise ValueError("Quantum job shots must be an integer from 1 to 100000.")
-        identifier = job_id or str(uuid4())
+        identifier = str(uuid4()) if job_id is None else job_id
         if not isinstance(identifier, str) or not identifier.strip() or len(identifier) > 128:
             raise ValueError("job_id must contain 1-128 characters.")
         record = self.store.create(identifier, manifest.serial_number)
