@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
+from cryptography.fernet import Fernet
 
 from quanta.agents.memory.fabric import EpisodicRecord, QuantaMemoryFabric, SkillCapsule
 
@@ -84,3 +85,54 @@ def test_sqlite_memory_requires_peer_approval_for_skill(tmp_path) -> None:
 def test_sqlite_memory_rejects_ephemeral_memory_database() -> None:
     with pytest.raises(ValueError, match="file path"):
         QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=":memory:")
+
+
+def test_sqlite_memory_encrypts_record_bodies_and_reopens_with_same_key(tmp_path) -> None:
+    database = tmp_path / "encrypted-memory.db"
+    key = Fernet.generate_key()
+    fabric = QuantaMemoryFabric(
+        qvm_serial="QVM-TEST", database_path=str(database), encryption_key=key
+    )
+    private_episode = episode(77)
+    private_episode.task_summary = "secret task summary 77"
+    private_episode.action_taken = "sensitive internal result"
+    fabric.record_episode(private_episode)
+    capsule = SkillCapsule(
+        skill_id="encrypted-skill",
+        author_agent_serial="agent-1",
+        guild="QOPS",
+        name="private-skill-name",
+        trigger_pattern="private trigger",
+        executable_procedure="private procedure",
+        verified_fidelity_gain=0.2,
+        peer_approvals=2,
+    )
+    fabric.commit_skill_capsule(capsule)
+
+    raw = database.read_bytes()
+    assert b"secret task summary 77" not in raw
+    assert b"sensitive internal result" not in raw
+    assert b"private procedure" not in raw
+
+    restored = QuantaMemoryFabric(
+        qvm_serial="QVM-TEST", database_path=str(database), encryption_key=key
+    )
+    assert restored.query_episodes()[0].task_summary == "secret task summary 77"
+    assert restored.list_skills()[0].executable_procedure == "private procedure"
+
+
+def test_encrypted_memory_rejects_wrong_key_and_plaintext_mode(tmp_path) -> None:
+    database = tmp_path / "encrypted-memory.db"
+    key = Fernet.generate_key()
+    QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(database), encryption_key=key)
+    with pytest.raises(ValueError, match="key does not match"):
+        QuantaMemoryFabric(
+            qvm_serial="QVM-TEST", database_path=str(database), encryption_key=Fernet.generate_key()
+        )
+    with pytest.raises(ValueError, match="key does not match"):
+        QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(database))
+
+
+def test_memory_encryption_requires_persistent_database(tmp_path) -> None:
+    with pytest.raises(ValueError, match="persistent database_path"):
+        QuantaMemoryFabric(qvm_serial="QVM-TEST", encryption_key=Fernet.generate_key())
