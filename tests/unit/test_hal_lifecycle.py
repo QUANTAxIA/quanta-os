@@ -11,7 +11,7 @@ import pytest
 import qiskit_ibm_runtime
 from qiskit.primitives.containers import BitArray, DataBin, SamplerPubResult
 
-from quanta.core.registry import QuantaDeviceManifest, QuantaHardwareRegistry
+from quanta.core.registry import DeviceClass, QuantaDeviceManifest, QuantaHardwareRegistry
 from quanta.core.runtime import QuantaKernelRuntime, RuntimeState
 from quanta.hal.base import QuantaHardwareDriver
 from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
@@ -21,7 +21,11 @@ QASM = (
     "h q[0]; cx q[0], q[1]; c = measure q;"
 )
 MANIFEST = QuantaDeviceManifest.model_construct(
-    serial_number="QPU-SC-TEST", qbus_uri="qbus://test", internal_endpoint_ref="b"
+    serial_number="QPU-SC-TEST",
+    qbus_uri="qbus://test",
+    internal_endpoint_ref="b",
+    internal_driver_id=IBMQuantumQPUDriver.driver_id,
+    device_class=DeviceClass.QPU,
 )
 
 
