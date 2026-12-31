@@ -752,6 +752,55 @@ class QuantaMCPServer:
                         delattr(self._request_context, attribute)
 
 
+    @staticmethod
+    def _validate_json_schema(schema: dict[str, Any], value: Any, path: str = "arguments") -> None:
+        """Validate the bounded JSON Schema subset used by advertised MCP tools."""
+        expected = schema.get("type")
+        if expected == "object":
+            if not isinstance(value, dict):
+                raise MCPProtocolError(-32602, f"{path} must be an object.")
+            properties = schema.get("properties", {})
+            required = schema.get("required", [])
+            missing = set(required) - set(value)
+            if missing:
+                raise MCPProtocolError(-32602, f"{path} is missing required fields.")
+            if schema.get("additionalProperties") is False and set(value) - set(properties):
+                raise MCPProtocolError(-32602, f"{path} contains unsupported fields.")
+            for key, item in value.items():
+                if key in properties:
+                    QuantaMCPServer._validate_json_schema(properties[key], item, f"{path}.{key}")
+            return
+        if expected == "array":
+            if not isinstance(value, list):
+                raise MCPProtocolError(-32602, f"{path} must be an array.")
+            if len(value) < schema.get("minItems", 0) or len(value) > schema.get("maxItems", 100000):
+                raise MCPProtocolError(-32602, f"{path} has invalid item count.")
+            item_schema = schema.get("items")
+            if isinstance(item_schema, dict):
+                for index, item in enumerate(value):
+                    QuantaMCPServer._validate_json_schema(item_schema, item, f"{path}[{index}]")
+            return
+        if expected == "string":
+            if not isinstance(value, str):
+                raise MCPProtocolError(-32602, f"{path} must be a string.")
+            if len(value) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", 1_000_000):
+                raise MCPProtocolError(-32602, f"{path} has invalid string length.")
+        elif expected == "integer":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise MCPProtocolError(-32602, f"{path} must be an integer.")
+        elif expected == "number":
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise MCPProtocolError(-32602, f"{path} must be a finite number.")
+        elif expected == "boolean" and not isinstance(value, bool):
+            raise MCPProtocolError(-32602, f"{path} must be a boolean.")
+        if "enum" in schema and value not in schema["enum"]:
+            raise MCPProtocolError(-32602, f"{path} is not an allowed value.")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if "minimum" in schema and value < schema["minimum"]:
+                raise MCPProtocolError(-32602, f"{path} is below its minimum.")
+            if "maximum" in schema and value > schema["maximum"]:
+                raise MCPProtocolError(-32602, f"{path} exceeds its maximum.")
+
     def _dispatch(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         if method == "initialize":
             protocol_version = params.get("protocolVersion")
@@ -826,6 +875,7 @@ class QuantaMCPServer:
             }
             if set(arguments) - allowed_by_tool[name]:
                 raise MCPProtocolError(-32602, "Tool arguments contain unsupported fields.")
+            self._validate_json_schema(self._tools[name][0]["inputSchema"], arguments)
             try:
                 output = self._tools[name][1](arguments)
             except MCPProtocolError as exc:
