@@ -325,3 +325,22 @@ def test_rejects_oversized_raw_provider_response_body_before_json_parsing() -> N
     )
     with pytest.raises(LLMUnavailable, match="response body exceeds 5000000 byte limit"):
         gateway.chat([ChatMessage("user", "hello")])
+
+
+@pytest.mark.parametrize("url", ["http://provider.example/v1", "http://10.0.0.5/v1"])
+def test_remote_llm_provider_requires_tls(url: str) -> None:
+    with pytest.raises(ValueError, match="require HTTPS"):
+        LLMGateway([ProviderConfig("provider", url, "model", "secret")])
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:11434/v1/", "http://localhost:11434/v1/"])
+def test_local_loopback_provider_can_use_http(url: str) -> None:
+    gateway = LLMGateway([ProviderConfig("ollama", url, "model", "local", local=True)])
+    assert len(gateway.providers) == 1
+
+
+def test_local_provider_cannot_use_remote_http_endpoint() -> None:
+    with pytest.raises(ValueError, match="require HTTPS"):
+        LLMGateway(
+            [ProviderConfig("ollama", "http://gpu-worker.example/v1", "model", "local", local=True)]
+        )
