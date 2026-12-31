@@ -11,6 +11,7 @@ Persistent handoff between autonomous runs. Append newest verified work at the t
 - The workflow gracefully skips agent execution if no cloud credentials or self-hosted runner are configured.
 
 ## Run log
+- 2026-12-31: Hardened remote worker driver construction against malformed config: endpoint collection must be a list, each endpoint an object, and URL/token fields strings before trimming or URL parsing (`51a9f5aa`). Added malformed-container/field regression tests (`34b2d554`). CI pending.
 - 2026-12-31: Bound raw provider response bodies to 5,000,000 bytes before JSON parsing in `50930df7`; regression coverage added in `f8b81e54`. This complements the 1,000,000-character extracted-content cap and limits oversized/malformed JSON parsing work. CI is pending.
 - 2026-12-31: Bounded successful provider response content to 1,000,000 characters in `8387bc31`; oversized response is rejected and provider cooled down. Regression test added in `1db9da44`. New role/container validation CI correction is queued; earlier failures were diagnostic mismatch only.
 - 2026-12-31: CI surfaced three legacy role-validation tests expecting the prior `unsupported message role` diagnostic after new input-type checks (`e0a2db96`); fixed diagnostic compatibility in `05908932`. Ruff and strict mypy passed on the failing run; pytest reported 168 passed, 3 assertion failures, all due to error-message mismatch. Follow-up CI will verify.
