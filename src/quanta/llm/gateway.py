@@ -48,13 +48,41 @@ class LLMUnavailable(RuntimeError):
 def providers_from_env() -> list[ProviderConfig]:
     """Build an ordered provider pool; absent credentials are skipped."""
     providers: list[ProviderConfig] = []
-    definitions = (
-        ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY", "gemini-3.8-flash", False),
-        ("groq", "https://api.groq.com/openai/v1/", "GROQ_API_KEY", "openai/gpt-oss-120b", False),
-        ("openrouter", "https://openrouter.ai/api/v1/", "OPENROUTER_API_KEY", "openrouter/free", False),
-        ("ollama", os.getenv("OLLAMA_BASE_URL") or "http://127.0.0.1:11434/v1/", "OLLAMA_API_KEY", os.getenv("OLLAMA_MODEL") or "qwen2.5-coder:7b", True),
-    )
-    for name, base_url, key_env, model, local in definitions:
+    definitions = {
+        "gemini": (
+            "https://generativelanguage.googleapis.com/v1beta/openai/",
+            "GEMINI_API_KEY",
+            os.getenv("GEMINI_MODEL") or "gemini-3.8-flash",
+            False,
+        ),
+        "groq": (
+            "https://api.groq.com/openai/v1/",
+            "GROQ_API_KEY",
+            os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b",
+            False,
+        ),
+        "openrouter": (
+            "https://openrouter.ai/api/v1/",
+            "OPENROUTER_API_KEY",
+            os.getenv("OPENROUTER_MODEL") or "openrouter/free",
+            False,
+        ),
+        "ollama": (
+            os.getenv("OLLAMA_BASE_URL") or "http://127.0.0.1:11434/v1/",
+            "OLLAMA_API_KEY",
+            os.getenv("OLLAMA_MODEL") or "qwen2.5-coder:7b",
+            True,
+        ),
+    }
+    order = [
+        name.strip().lower()
+        for name in (os.getenv("QUANTA_LLM_PROVIDER_ORDER") or "openrouter,groq,gemini,ollama").split(",")
+        if name.strip()
+    ]
+    if len(order) != len(set(order)) or set(order) - set(definitions):
+        raise ValueError("QUANTA_LLM_PROVIDER_ORDER contains duplicate or unknown provider names.")
+    for name in order:
+        base_url, key_env, model, local = definitions[name]
         key = os.getenv(key_env, "")
         if local and not key:
             key = "local"
@@ -69,11 +97,16 @@ class LLMGateway:
     def __init__(
         self,
         providers: list[ProviderConfig] | None = None,
-        timeout: float = 45.0,
+        timeout: float | None = None,
         max_attempts_per_provider: int = 1,
         cooldown_seconds: float = 30.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
+        if timeout is None:
+            try:
+                timeout = float(os.getenv("QUANTA_LLM_TIMEOUT_SECONDS") or "30")
+            except ValueError as exc:
+                raise ValueError("QUANTA_LLM_TIMEOUT_SECONDS must be a positive number.") from exc
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be a finite positive number")
         if (
