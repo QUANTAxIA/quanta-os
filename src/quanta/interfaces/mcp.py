@@ -233,7 +233,7 @@ class QuantaMCPServer:
             )
         except LLMCancelled as exc:
             raise MCPProtocolError(-32001, "Agent task cancelled by MCP client.") from exc
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             raise MCPProtocolError(-32602, str(exc)) from exc
         except LLMUnavailable as exc:
             raise MCPProtocolError(-32000, "No configured LLM provider could complete the agent task.") from exc
