@@ -18,6 +18,7 @@ This backlog is a manually maintained implementation and validation plan. Work i
 ## Priority 1 — core product integration
 
 - [x] Add MCP stdio protocol server exposing configured LLM chat, hardware inventory, bounded runtime health, validated circuit compilation, and explicit QPU execution through HAL.
+- [x] Validate MCP initialization/client metadata, negotiate supported protocol versions, and require handshake before tools/list or tools/call.
 - [x] Bound MCP stdio reads to 1 MiB and responses to 5 MiB, reject nonstandard nonfinite JSON, and limit LLM chat messages and output tokens.
 - [x] Enforce HTTPS for remote LLM endpoints and restrict plaintext HTTP to local loopback provider endpoints.
 - [x] Connect compiler output to the kernel/HAL execution path with capability checks and explicit QPU selection via MCP.
