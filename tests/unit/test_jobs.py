@@ -136,3 +136,17 @@ async def test_job_manager_persists_sanitized_failure_state() -> None:
     assert failed.error == "Workload failed (RuntimeError)."
     assert "secret token" not in (failed.error or "")
     await manager.shutdown()
+
+
+def test_job_store_rejects_invalid_state_transitions_and_result_shapes() -> None:
+    store = SQLiteJobStore()
+    store.create("job-state", "QPU-JOB-TEST")
+    with pytest.raises(ValueError, match="state transition"):
+        store.update("job-state", "SUCCEEDED", result={"counts": {}})
+    store.update("job-state", "RUNNING")
+    store.update("job-state", "SUCCEEDED", result={"counts": {}})
+    with pytest.raises(ValueError, match="state transition"):
+        store.update("job-state", "RUNNING")
+    with pytest.raises(ValueError, match="Only successful"):
+        store.update("job-state", "SUCCEEDED", result={"again": True}, error="mixed outcome")
+    store.close()
