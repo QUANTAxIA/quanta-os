@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -42,7 +43,7 @@ class AgentTool:
     @property
     def function_name(self) -> str:
         """Map MCP dotted names to provider-safe function identifiers."""
-        return self.name.replace(".", "_").replace("-", "_")
+        return re.sub(r"[^A-Za-z0-9_-]", "_", self.name)
 
     def openai_definition(self) -> dict[str, Any]:
         return {
@@ -115,6 +116,8 @@ class QuantaAgentRuntime:
             raise ValueError("Agent tools require a JSON object input schema.")
         if not callable(tool.handler):
             raise TypeError("Agent tool handler must be callable.")
+        if len(tool.function_name) > 64:
+            raise ValueError("Provider tool function names must not exceed 64 characters.")
         if tool.name in self._tools or tool.function_name in self._tool_aliases:
             raise ValueError(f"Agent tool already registered: {tool.name}")
         self._tools[tool.name] = tool
