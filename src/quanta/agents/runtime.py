@@ -8,11 +8,12 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from typing import Any
 from dataclasses import dataclass
 from uuid import uuid4
 
 from quanta.agents.memory.fabric import EpisodicRecord, QuantaMemoryFabric
-from quanta.llm.gateway import ChatMessage, LLMGateway, LLMToolCall
+from quanta.llm.gateway import ChatMessage, LLMGateway
 
 
 @dataclass(frozen=True)
