@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
 from typing import TYPE_CHECKING
+
+from cryptography.fernet import Fernet
 
 if TYPE_CHECKING:
     from quanta.agents.memory.fabric import EpisodicRecord, SkillCapsule
@@ -16,8 +19,11 @@ if TYPE_CHECKING:
 class SQLiteMemoryStore:
     """Durable local store for validated memory records; no network or model access."""
 
-    def __init__(self, database_path: str | Path) -> None:
+    def __init__(self, database_path: str | Path, encryption_key: bytes | str | None = None) -> None:
         self.database_path = str(database_path)
+        key_bytes = encryption_key.encode() if isinstance(encryption_key, str) else encryption_key
+        self._cipher = Fernet(key_bytes) if key_bytes is not None else None
+        key_fingerprint = hashlib.sha256(key_bytes).hexdigest() if key_bytes is not None else "plaintext"
         if self.database_path == ":memory:":
             raise ValueError("SQLiteMemoryStore requires a file path for durable storage.")
         Path(self.database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
@@ -48,6 +54,31 @@ class SQLiteMemoryStore:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS store_config (
+                    config_key TEXT PRIMARY KEY,
+                    config_value TEXT NOT NULL
+                )
+                """
+            )
+            current = connection.execute(
+                "SELECT config_value FROM store_config WHERE config_key = 'payload_encryption'"
+            ).fetchone()
+            if current is None:
+                existing_rows = connection.execute(
+                    "SELECT (SELECT COUNT(*) FROM episodes) + (SELECT COUNT(*) FROM skills)"
+                ).fetchone()[0]
+                if self._cipher is not None and existing_rows:
+                    raise ValueError(
+                        "Cannot enable encryption on a populated legacy database without migration."
+                    )
+                connection.execute(
+                    "INSERT INTO store_config (config_key, config_value) VALUES ('payload_encryption', ?)",
+                    (key_fingerprint,),
+                )
+            elif current["config_value"] != key_fingerprint:
+                raise ValueError("Memory database encryption mode or key does not match configuration.")
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10.0)
@@ -63,9 +94,21 @@ class SQLiteMemoryStore:
         finally:
             connection.close()
 
+    def _encode_payload(self, payload: str) -> str:
+        """Encrypt record bodies at rest when an explicit Fernet key is configured."""
+        if self._cipher is None:
+            return payload
+        return self._cipher.encrypt(payload.encode("utf-8")).decode("ascii")
+
+    def _decode_payload(self, payload: str) -> str:
+        """Decrypt persisted record bodies or fail closed on key/ciphertext mismatch."""
+        if self._cipher is None:
+            return payload
+        return self._cipher.decrypt(payload.encode("ascii")).decode("utf-8")
+
     def record_episode(self, record: EpisodicRecord) -> None:
         """Append an episode once; duplicate IDs are rejected rather than overwritten."""
-        payload = record.model_dump_json()
+        payload = self._encode_payload(record.model_dump_json())
         with self._lock, self._connection() as connection:
             try:
                 connection.execute(
@@ -94,7 +137,7 @@ class SQLiteMemoryStore:
                 ).fetchall()
         from quanta.agents.memory.fabric import EpisodicRecord
 
-        return [EpisodicRecord.model_validate_json(row["record_json"]) for row in reversed(rows)]
+        return [EpisodicRecord.model_validate_json(self._decode_payload(row["record_json"])) for row in reversed(rows)]
 
     def commit_skill(self, capsule: SkillCapsule) -> None:
         """Persist a skill only after at least one peer approval."""
@@ -105,7 +148,7 @@ class SQLiteMemoryStore:
                 "INSERT INTO skills (skill_id, guild, capsule_json) VALUES (?, ?, ?) "
                 "ON CONFLICT(skill_id) DO UPDATE SET guild=excluded.guild, "
                 "capsule_json=excluded.capsule_json",
-                (capsule.skill_id, capsule.guild, capsule.model_dump_json()),
+                (capsule.skill_id, capsule.guild, self._encode_payload(capsule.model_dump_json())),
             )
 
     def list_skills(self, guild: str | None = None) -> list[SkillCapsule]:
@@ -121,4 +164,4 @@ class SQLiteMemoryStore:
                 ).fetchall()
         from quanta.agents.memory.fabric import SkillCapsule
 
-        return [SkillCapsule.model_validate_json(row["capsule_json"]) for row in rows]
+        return [SkillCapsule.model_validate_json(self._decode_payload(row["capsule_json"])) for row in rows]
