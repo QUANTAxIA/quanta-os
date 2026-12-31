@@ -396,11 +396,20 @@ class QuantaMCPServer:
         ]
         return {"devices": manifests, "count": len(manifests)}
 
+    @staticmethod
+    def _validate_circuit_size(circuit: CircuitIR) -> None:
+        if circuit.num_qubits > 4096 or len(circuit.operations) > 20_000:
+            raise MCPProtocolError(
+                -32602,
+                "MCP circuits are limited to 4096 qubits and 20000 operations.",
+            )
+
     def _compile_circuit(self, arguments: dict[str, Any]) -> dict[str, Any]:
         try:
             circuit = CircuitIR.model_validate(arguments["circuit"])
         except (ValidationError, TypeError, KeyError) as exc:
             raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        self._validate_circuit_size(circuit)
         capabilities = None
         serial = arguments.get("backend_serial")
         if serial is not None:
@@ -432,6 +441,7 @@ class QuantaMCPServer:
             circuit = CircuitIR.model_validate(arguments["circuit"])
         except (ValidationError, TypeError, KeyError) as exc:
             raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        self._validate_circuit_size(circuit)
         if circuit.num_qubits > 100 or len(circuit.operations) > 5000:
             raise MCPProtocolError(-32602, "Circuit optimization is limited to 100 qubits and 5000 operations.")
         level = arguments.get("optimization_level", 2)
@@ -481,6 +491,7 @@ class QuantaMCPServer:
             circuit = CircuitIR.model_validate(arguments["circuit"])
         except (ValidationError, TypeError, KeyError) as exc:
             raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        self._validate_circuit_size(circuit)
         if circuit.num_qubits > 20:
             raise MCPProtocolError(-32602, "Local statevector simulation is limited to 20 qubits.")
         if len(circuit.operations) > 2048:
@@ -535,6 +546,7 @@ class QuantaMCPServer:
             circuit = CircuitIR.model_validate(arguments["circuit"])
         except (ValidationError, TypeError, KeyError) as exc:
             raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        self._validate_circuit_size(circuit)
         serial = arguments.get("backend_serial")
         if not isinstance(serial, str) or not serial:
             raise MCPProtocolError(-32602, "backend_serial must be a non-empty string.")
@@ -630,6 +642,7 @@ class QuantaMCPServer:
             circuit = CircuitIR.model_validate(arguments["circuit"])
         except (ValidationError, TypeError, KeyError) as exc:
             raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        self._validate_circuit_size(circuit)
         serial = arguments.get("backend_serial")
         if not isinstance(serial, str) or not serial:
             raise MCPProtocolError(-32602, "backend_serial must be a non-empty string.")
