@@ -288,7 +288,8 @@ class QuantaMCPServer:
             compiled = self.compiler.compile(circuit)
             unmeasured = compiled.remove_final_measurements(inplace=False)
             state = Statevector.from_instruction(unmeasured)
-            counts = state.sample_counts(shots=shots)
+            raw_counts = state.sample_counts(shots=shots)
+            counts = {str(bitstring): int(count) for bitstring, count in raw_counts.items()}
         except ValueError as exc:
             raise MCPProtocolError(-32602, str(exc)) from exc
         return {
