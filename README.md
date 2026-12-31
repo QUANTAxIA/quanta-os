@@ -11,7 +11,7 @@
 - **Agent services:** signed agent identity, guild directory, federated coordination, and memory fabric with optional SQLite persistence for episodic records and peer-approved skills.
 - **LLM gateway:** provider-neutral routing/failover for Gemini, Groq, OpenRouter and local Ollama. Configure provider keys in environment variables; quotas and model availability are external and may change.
 - **Quantum workflow:** typed portable circuit IR and a Qiskit circuit compiler with gate, qubit, parameter, basis-gate and connectivity validation.
-- **Developer interface:** quanta-sh diagnostics plus quanta-mcp, an MCP stdio server exposing safe hardware inventory and validated circuit compilation tools.
+- **Developer interface:** quanta-sh diagnostics plus quanta-mcp, an MCP stdio server exposing hardware inventory, validated circuit compilation, and explicit live QPU execution through HAL.
 
 ## Current limitations
 
@@ -62,9 +62,9 @@ CI runs lint, strict type checking, tests, package build, and dependency audit o
 
 ## Roadmap
 
-1. Add MCP tool protocol integration.
-2. Add capability-aware circuit optimization and provider-specific compilation.
+1. Add capability-aware circuit optimization, routing, and provider-specific compilation.
+2. Add provider job persistence, cancellation tracking, and runtime recovery semantics.
 3. Implement distributed memory and privacy-preserving federated learning.
-4. Expand integration and real-backend tests, deployment configuration, and operational observability.
+4. Add deployment packaging, operational observability, multi-version CI, and opt-in real-provider tests.
 
 See [architecture](docs/architecture.md) and [CI workflow](.github/workflows/ci.yml).
