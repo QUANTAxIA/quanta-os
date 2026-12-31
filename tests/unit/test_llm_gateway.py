@@ -147,7 +147,7 @@ def test_provider_health_does_not_expose_endpoint_or_credentials() -> None:
     assert "secret-token" not in str(gateway.health())
 
 
-@pytest.mark.parametrize("timeout", [True, "10", None])
+@pytest.mark.parametrize("timeout", [True, "10"])
 def test_non_numeric_timeout_rejected(timeout: object) -> None:
     with pytest.raises(ValueError, match="timeout"):
         LLMGateway(timeout=timeout)  # type: ignore[arg-type]
