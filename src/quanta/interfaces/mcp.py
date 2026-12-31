@@ -207,6 +207,7 @@ class QuantaMCPServer:
         source = input_stream or sys.stdin.buffer
         sink = output_stream or sys.stdout.buffer
         for line in source:
+            response: dict[str, Any] | None
             if len(line) > MAX_MESSAGE_BYTES:
                 response = {
                     "jsonrpc": "2.0",
