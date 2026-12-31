@@ -88,7 +88,7 @@ class QuantaMCPServer:
                             "include_memory": {"type": "boolean"},
                             "temperature": {"type": "number", "minimum": 0, "maximum": 2},
                             "max_tokens": {"type": "integer", "minimum": 1, "maximum": 32768},
-                            "allow_hardware_execution": {"type": "boolean"},
+                            "allow_hardware_execution": {"type": "boolean", "description": "Explicitly allow QPU submit/execute tool calls; may incur provider charges."},
                         },
                         "required": ["prompt"],
                         "additionalProperties": False,
