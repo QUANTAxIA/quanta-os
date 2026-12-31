@@ -16,7 +16,7 @@ from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from typing import Any
 
 from pydantic import ValidationError
-from qiskit import qasm3  # type: ignore[import-untyped]
+from qiskit import qasm3, transpile  # type: ignore[import-untyped]
 from qiskit.quantum_info import Statevector  # type: ignore[import-untyped]
 
 from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
@@ -140,6 +140,23 @@ class QuantaMCPServer:
                 },
                 self._compile_circuit,
             ),
+            "quanta.quantum.optimize": (
+                {
+                    "name": "quanta.quantum.optimize",
+                    "description": "Transpile a circuit with Qiskit and optionally use a registered backend's basis and connectivity constraints.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "circuit": {"type": "object", "description": "CircuitIR JSON."},
+                            "backend_serial": {"type": "string"},
+                            "optimization_level": {"type": "integer", "minimum": 0, "maximum": 3},
+                        },
+                        "required": ["circuit"],
+                        "additionalProperties": False,
+                    },
+                },
+                self._optimize_circuit,
+            ),
             "quanta.quantum.simulate": (
                 {
                     "name": "quanta.quantum.simulate",
@@ -262,6 +279,54 @@ class QuantaMCPServer:
             "num_clbits": compiled.num_clbits,
             "depth": compiled.depth(),
             "operation_count": len(compiled.data),
+        }
+
+    def _optimize_circuit(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Transpile a bounded circuit and optionally apply a registered QPU's constraints."""
+        try:
+            circuit = CircuitIR.model_validate(arguments["circuit"])
+        except (ValidationError, TypeError, KeyError) as exc:
+            raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        if circuit.num_qubits > 100 or len(circuit.operations) > 5000:
+            raise MCPProtocolError(-32602, "Circuit optimization is limited to 100 qubits and 5000 operations.")
+        level = arguments.get("optimization_level", 2)
+        if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= 3:
+            raise MCPProtocolError(-32602, "optimization_level must be an integer from 0 to 3.")
+        serial = arguments.get("backend_serial")
+        basis_gates: list[str] | None = None
+        coupling_map: list[tuple[int, int]] | None = None
+        if serial is not None:
+            if not isinstance(serial, str) or not serial:
+                raise MCPProtocolError(-32602, "backend_serial must be a non-empty string.")
+            try:
+                manifest = self.registry.get_by_serial(serial)
+            except KeyError as exc:
+                raise MCPProtocolError(-32602, "Unknown registered backend serial.") from exc
+            if manifest.device_class.value != "QPU" or manifest.quantum_specs is None:
+                raise MCPProtocolError(-32602, "Selected backend is not a QPU.")
+            if circuit.num_qubits > manifest.quantum_specs.qubit_count:
+                raise MCPProtocolError(-32602, "Circuit exceeds the selected QPU qubit capacity.")
+            basis_gates = manifest.quantum_specs.basis_gates or None
+            coupling_map = manifest.quantum_specs.coupling_map or None
+        try:
+            source = self.compiler.compile(circuit)
+            optimized = transpile(
+                source,
+                basis_gates=basis_gates,
+                coupling_map=coupling_map,
+                optimization_level=level,
+            )
+            qasm_source = qasm3.dumps(optimized)
+        except ValueError as exc:
+            raise MCPProtocolError(-32602, str(exc)) from exc
+        return {
+            "openqasm3": qasm_source,
+            "num_qubits": optimized.num_qubits,
+            "num_clbits": optimized.num_clbits,
+            "depth": optimized.depth(),
+            "operation_count": len(optimized.data),
+            "optimization_level": level,
+            "backend_serial": serial,
         }
 
     def _simulate_circuit(self, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -515,6 +580,7 @@ class QuantaMCPServer:
                 "quanta.hardware.list": set(),
                 "quanta.runtime.health": set(),
                 "quanta.quantum.compile": {"circuit", "backend_serial"},
+                "quanta.quantum.optimize": {"circuit", "backend_serial", "optimization_level"},
                 "quanta.quantum.simulate": {"circuit", "shots"},
                 "quanta.quantum.execute": {"circuit", "backend_serial", "shots"},
             }
