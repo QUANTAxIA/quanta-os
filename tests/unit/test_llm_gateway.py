@@ -481,3 +481,26 @@ def test_gateway_parses_openai_compatible_function_call_response() -> None:
     assert response.tool_calls[0].call_id == "call-safe"
     assert response.tool_calls[0].name == "quanta_safe"
     assert response.tool_calls[0].arguments == {}
+
+
+@pytest.mark.parametrize(
+    "tool_name",
+    ["dotted.tool", "x" * 65, "unsafe name"],
+)
+def test_gateway_rejects_provider_invalid_tool_identifiers(tool_name: str) -> None:
+    gateway = LLMGateway(
+        [ProviderConfig("test", "https://llm.example/v1", "model", "key")],
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(500)
+        ),
+    )
+    tool = {
+        "type": "function",
+        "function": {
+            "name": tool_name,
+            "description": "invalid tool",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+    with pytest.raises(ValueError, match="provider-safe"):
+        gateway.chat([ChatMessage("user", "test")], tools=[tool])
