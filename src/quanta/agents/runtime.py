@@ -109,7 +109,7 @@ class QuantaAgentRuntime:
     def register_tool(self, tool: AgentTool) -> None:
         """Register a unique tool with a bounded JSON-object input schema."""
         if not isinstance(tool.name, str) or not tool.name or len(tool.name) > 128:
-            raise ValueError("Agent tool name must contain 1-128 characters.")
+            raise ValueError("Agent tool name must contain 1-64 characters.")
         if not isinstance(tool.description, str) or len(tool.description) > 2_000:
             raise ValueError("Agent tool description must not exceed 2000 characters.")
         if (
@@ -117,6 +117,18 @@ class QuantaAgentRuntime:
             or tool.input_schema.get("type") != "object"
             or not isinstance(tool.input_schema.get("properties"), dict)
             or not isinstance(tool.input_schema.get("required", []), list)
+            or any(
+                not isinstance(key, str)
+                or not isinstance(value, dict)
+                or value.get("type") not in {"string", "integer", "number", "boolean", "object", "array"}
+                for key, value in tool.input_schema.get("properties", {}).items()
+            )
+            or any(
+                not isinstance(key, str)
+                or key not in tool.input_schema.get("properties", {})
+                for key in tool.input_schema.get("required", [])
+            )
+            or len(set(tool.input_schema.get("required", []))) != len(tool.input_schema.get("required", []))
         ):
             raise ValueError("Agent tools require a JSON object input schema.")
         if not callable(tool.handler):
