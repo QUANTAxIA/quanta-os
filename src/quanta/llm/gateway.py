@@ -10,6 +10,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -244,11 +245,16 @@ class LLMGateway:
                 if (
                     not isinstance(name, str)
                     or not name
-                    or len(name) > 128
+                    or len(name) > 64
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name)
                     or name in names
                     or not isinstance(function.get("parameters"), dict)
+                    or function.get("parameters", {}).get("type") != "object"
+                    or not isinstance(function.get("parameters", {}).get("properties"), dict)
+                    or not isinstance(function.get("description", ""), str)
+                    or len(function.get("description", "")) > 2_000
                 ):
-                    raise ValueError("tool definitions require unique names and JSON object schemas")
+                    raise ValueError("tool definitions require unique provider-safe names and JSON object schemas")
                 names.add(name)
         failures: list[str] = []
         attempts = 0
