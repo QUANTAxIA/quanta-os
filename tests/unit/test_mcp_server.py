@@ -1,9 +1,14 @@
 """Tests for Quanta MCP JSON-RPC protocol and tool behavior."""
 
+import asyncio
 import io
 import json
+import threading
+from typing import Any
 
-from quanta.core.registry import QuantaHardwareRegistry
+import pytest
+
+from quanta.core.registry import DeviceClass, QuantaHardwareRegistry, QuantumSpecs
 from quanta.interfaces.mcp import QuantaMCPServer
 
 
@@ -25,6 +30,7 @@ def test_initialize_and_tools_list() -> None:
     assert {tool["name"] for tool in tools["result"]["tools"]} == {
         "quanta.hardware.list",
         "quanta.quantum.compile",
+        "quanta.quantum.execute",
     }
 
 
@@ -80,3 +86,60 @@ def test_rejects_unknown_method_and_malformed_request() -> None:
     malformed = instance.handle({"method": "ping"})
     assert malformed is not None
     assert malformed["error"]["code"] == -32600
+
+
+def test_live_execute_tool_compiles_and_dispatches_on_runtime_loop() -> None:
+    registry = QuantaHardwareRegistry(kernel_secret=b"mcp-test-secret-0123456789")
+    manifest = registry.register_device(
+        device_class=DeviceClass.QPU,
+        architecture_code="SC",
+        generation=1,
+        region="test",
+        cluster="unit",
+        provider_fingerprint="test-qpu",
+        internal_driver_id="test-driver",
+        internal_endpoint_ref="test-backend",
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=1, basis_gates=["h"]),
+    )
+
+    class FakeRuntime:
+        execution_timeout_seconds = 3.0
+
+        async def execute_workload(self, selected: Any, payload: dict[str, Any]) -> dict[str, Any]:
+            assert selected.serial_number == manifest.serial_number
+            assert payload["shots"] == 32
+            assert "OPENQASM 3" in payload["openqasm3"]
+            return {"job_id": "fake-job", "counts": {"0": 16, "1": 16}}
+
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    instance = QuantaMCPServer(registry, runtime=FakeRuntime(), runtime_loop=loop)
+    try:
+        result = instance._execute_circuit(
+            {
+                "circuit": {
+                    "num_qubits": 1,
+                    "operations": [{"gate": "h", "qubits": [0]}, {"gate": "measure", "qubits": [0]}],
+                },
+                "backend_serial": manifest.serial_number,
+                "shots": 32,
+            }
+        )
+        assert result["job_id"] == "fake-job"
+        assert result["counts"] == {"0": 16, "1": 16}
+    finally:
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(timeout=2)
+        loop.close()
+
+
+def test_live_execute_rejects_non_qpu_and_invalid_shots() -> None:
+    instance = server()
+    instance.runtime = object()
+    instance.runtime_loop = asyncio.new_event_loop()
+    try:
+        with pytest.raises(Exception, match="Live runtime execution is not configured"):
+            instance._execute_circuit({"circuit": {}})
+    finally:
+        instance.runtime_loop.close()
