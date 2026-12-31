@@ -9,6 +9,8 @@ from typing import Any
 import httpx
 
 from quanta.core.registry import DeviceClass, QuantaHardwareRegistry, QuantumSpecs
+from quanta.agents.memory.fabric import QuantaMemoryFabric
+from quanta.agents.runtime import QuantaAgentRuntime
 from quanta.core.runtime import QuantaKernelRuntime
 from quanta.hal.base import QuantaHardwareDriver
 from quanta.interfaces.mcp import QuantaMCPServer
@@ -37,6 +39,7 @@ def test_initialize_and_tools_list() -> None:
     tools = instance.handle(request("tools/list"))
     assert tools is not None
     assert {tool["name"] for tool in tools["result"]["tools"]} == {
+        "quanta.agent.run",
         "quanta.llm.chat",
         "quanta.hardware.list",
         "quanta.runtime.health",
@@ -623,3 +626,48 @@ def test_mcp_optimizer_applies_registered_qpu_constraints() -> None:
     assert result is not None
     assert "structuredContent" in result["result"], result["result"]
     assert result["result"]["structuredContent"]["backend_serial"] == manifest.serial_number
+
+
+def test_mcp_agent_run_executes_llm_and_persists_episode() -> None:
+    gateway = LLMGateway(
+        [ProviderConfig("agent-provider", "https://llm.example/v1", "agent-model", "key")],
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200, json={"choices": [{"message": {"content": "agent task output"}}]}
+            )
+        ),
+    )
+    memory = QuantaMemoryFabric(qvm_serial="QVM-AGENT-MCP")
+    runner = QuantaAgentRuntime("AGENT-MCP", gateway, memory)
+    instance = QuantaMCPServer(server().registry, llm_gateway=gateway, agent_runtime=runner)
+    instance.handle(request("initialize"))
+    result = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.agent.run",
+                "arguments": {"prompt": "analyze a network", "task_id": "mcp-agent-1"},
+            },
+        )
+    )
+    assert result is not None
+    output = result["result"]["structuredContent"]
+    assert output["response"] == "agent task output"
+    assert output["task_id"] == "mcp-agent-1"
+    assert output["memory_recorded"] is True
+    assert memory.has_episode("mcp-agent-1")
+
+
+def test_mcp_agent_run_requires_configured_provider() -> None:
+    runner = QuantaAgentRuntime("AGENT-MCP", LLMGateway([]), QuantaMemoryFabric("QVM-AGENT-MCP"))
+    instance = QuantaMCPServer(server().registry, agent_runtime=runner)
+    instance.handle(request("initialize"))
+    result = instance.handle(
+        request(
+            "tools/call",
+            {"name": "quanta.agent.run", "arguments": {"prompt": "task"}},
+        )
+    )
+    assert result is not None
+    assert result["result"]["isError"] is True
+    assert "No configured LLM provider" in result["result"]["content"][0]["text"]
