@@ -242,7 +242,7 @@ class LLMGateway:
             for tool in tools:
                 function = tool.get("function") if isinstance(tool, dict) else None
                 if not isinstance(function, dict):
-                    raise ValueError("tool definitions require a function object")
+                    raise TypeError("tool definitions require a function object")
                 name = function.get("name")
                 if (
                     not isinstance(name, str)
