@@ -30,7 +30,7 @@ The stdlib reference daemon implements inventory, execute and health routes, con
 
 ## Current gaps
 
-- MCP stdio server exposes hardware inventory and validated circuit compilation tools. MCP client integration, network transports, and runtime workload-execution tools are not implemented.
+- MCP stdio server exposes hardware inventory, validated OpenQASM compilation, and explicit live QPU execution via the kernel runtime. MCP client integration, network transports, and distributed job persistence are not implemented.
 - Quantum IR is a validated circuit front end, not hardware-aware optimization, scheduling, routing or a provider-specific transpiler.
 - Memory persistence is local; distributed replication and encryption-at-rest are absent.
 - Federated aggregation is not secure aggregation and does not provide differential privacy.
