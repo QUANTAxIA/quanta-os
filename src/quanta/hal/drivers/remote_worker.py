@@ -65,6 +65,13 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
         return {**endpoint, "url": url.rstrip("/"), "auth_token": token}
 
     @staticmethod
+    def _bounded_json_response(response: httpx.Response, *, max_bytes: int) -> Any:
+        """Decode JSON only after enforcing a response-body size limit."""
+        if len(response.content) > max_bytes:
+            raise ValueError(f"Remote worker response exceeds the {max_bytes} byte limit.")
+        return response.json()
+
+    @staticmethod
     def _inventory_devices(inventory: Any) -> list[dict[str, Any]]:
         """Validate remote inventory shape and prevent unsupported classes or malformed specs."""
         if not isinstance(inventory, dict) or not isinstance(inventory.get("devices"), list):
@@ -175,7 +182,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                     ) from exc
 
                 try:
-                    inventory = self._inventory_devices(resp.json())
+                    inventory = self._inventory_devices(\n                        self._bounded_json_response(resp, max_bytes=2_000_000)\n                    )
                 except (ValueError, TypeError) as exc:
                     raise QuantaHardwareUnreachableError(
                         device_serial="QVG-01-UNBOUND",
