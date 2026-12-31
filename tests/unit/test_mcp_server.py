@@ -273,3 +273,14 @@ def test_mcp_initialize_negotiates_supported_older_protocol() -> None:
     )
     assert result is not None
     assert result["result"]["protocolVersion"] == "2024-11-05"
+
+
+def test_initialized_notification_cannot_bypass_handshake() -> None:
+    instance = server()
+    notification = instance.handle(
+        {"jsonrpc": "2.0", "method": "notifications/initialized"}
+    )
+    assert notification is None
+    tools = instance.handle(request("tools/list"))
+    assert tools is not None
+    assert tools["error"]["code"] == -32002
