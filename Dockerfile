@@ -12,7 +12,8 @@ FROM python:3.11-slim AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
-RUN groupadd --system quanta && useradd --system --gid quanta --home-dir /nonexistent --shell /usr/sbin/nologin quanta
+RUN groupadd --system quanta && useradd --system --gid quanta --home-dir /nonexistent --shell /usr/sbin/nologin quanta \
+    && mkdir -p /data && chown quanta:quanta /data
 COPY --from=builder /wheels /wheels
 RUN python -m pip install --no-cache-dir /wheels/*.whl \
     && rm -rf /wheels \
