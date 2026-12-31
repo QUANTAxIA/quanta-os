@@ -118,3 +118,21 @@ async def test_job_manager_rejects_empty_explicit_job_id() -> None:
     with pytest.raises(ValueError, match="job_id"):
         await manager.submit(qpu_manifest(), {"shots": 1}, job_id="")
     await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_job_manager_persists_sanitized_failure_state() -> None:
+    runtime = FakeRuntime()
+
+    async def failed_execution(manifest: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        raise RuntimeError("provider error with secret token")
+
+    runtime.execute_workload = failed_execution  # type: ignore[method-assign]
+    manager = QuantaJobManager(runtime)
+    await manager.submit(qpu_manifest(), {"shots": 10}, job_id="job-failed")
+    await asyncio.sleep(0.02)
+    failed = await manager.status("job-failed")
+    assert failed.status == "FAILED"
+    assert failed.error == "Workload failed (RuntimeError)."
+    assert "secret token" not in (failed.error or "")
+    await manager.shutdown()
