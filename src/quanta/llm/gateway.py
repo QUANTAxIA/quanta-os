@@ -225,6 +225,8 @@ class LLMGateway:
             if cancellation_event is not None and cancellation_event.is_set():
                 raise LLMCancelled("LLM request cancelled by caller.")
             for attempts_per_provider in range(1, self.max_attempts_per_provider + 1):
+                if cancellation_event is not None and cancellation_event.is_set():
+                    raise LLMCancelled("LLM request cancelled by caller.")
                 attempts += 1
                 try:
                     with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
@@ -279,5 +281,7 @@ class LLMGateway:
                     self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                     failures.append(f"{provider.name}: {type(exc).__name__}")
                     break
+        if cancellation_event is not None and cancellation_event.is_set():
+            raise LLMCancelled("LLM request cancelled by caller.")
         detail = "; ".join(failures) if failures else "no providers configured"
         raise LLMUnavailable(f"All LLM providers failed ({detail})")
