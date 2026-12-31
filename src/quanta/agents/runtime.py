@@ -271,6 +271,8 @@ class QuantaAgentRuntime:
                             raise TypeError("Tool handler must return a JSON object.")
                     except Exception as exc:  # noqa: BLE001 - return sanitized tool failure to model
                         safe_message = getattr(exc, "message", None)
+                        if not isinstance(safe_message, str) and isinstance(exc, (ValueError, TypeError)):
+                            safe_message = str(exc)
                         tool_output = {
                             "error": safe_message[:300]
                             if isinstance(safe_message, str)
