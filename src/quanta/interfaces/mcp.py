@@ -183,7 +183,7 @@ class QuantaMCPServer:
         except TimeoutError as exc:
             future.cancel()
             raise MCPProtocolError(-32001, "Quanta workload execution timed out.") from exc
-        except Exception as exc:  # noqa: BLE001 - expose type only at protocol boundary
+        except Exception as exc:
             raise MCPProtocolError(-32000, f"Backend execution failed ({type(exc).__name__}).") from exc
         return result
 
