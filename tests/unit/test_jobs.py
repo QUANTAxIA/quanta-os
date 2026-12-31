@@ -75,7 +75,7 @@ async def test_job_manager_cancellation_waits_for_runtime_cleanup() -> None:
 
     runtime.execute_workload = slow_execution  # type: ignore[method-assign]
     manager = QuantaJobManager(runtime)
-    await manager.submit(FakeManifest(), {"shots": 10}, job_id="job-cancel")
+    await manager.submit(qpu_manifest(), {"shots": 10}, job_id="job-cancel")
     await runtime.started.wait()
     cancelled = await manager.cancel("job-cancel")
     assert cancelled.status == "CANCELLED"
@@ -100,7 +100,7 @@ def test_job_store_marks_running_jobs_interrupted_after_restart(tmp_path: Path) 
 @pytest.mark.asyncio
 async def test_job_manager_rejects_duplicate_job_ids() -> None:
     manager = QuantaJobManager(FakeRuntime())
-    await manager.submit(FakeManifest(), {"shots": 1}, job_id="same-id")
+    await manager.submit(qpu_manifest(), {"shots": 1}, job_id="same-id")
     with pytest.raises(ValueError, match="already exists"):
-        await manager.submit(FakeManifest(), {"shots": 1}, job_id="same-id")
+        await manager.submit(qpu_manifest(), {"shots": 1}, job_id="same-id")
     await manager.shutdown()
