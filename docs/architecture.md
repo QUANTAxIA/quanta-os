@@ -34,7 +34,7 @@ The Docker image is multi-stage built and runs the MCP process as a non-root use
 
 ## Current gaps
 
-- MCP stdio server exposes configured LLM chat, hardware inventory, bounded live runtime health probes, validated OpenQASM compilation, and explicit live QPU execution via the kernel runtime. Chat only uses explicitly configured gateway providers and enforces request limits, 1 MiB input and 5 MiB response caps, and strict JSON output. MCP client integration, network transports, and distributed job persistence are not implemented.
+- MCP stdio server exposes configured LLM chat, hardware inventory, bounded live runtime health probes, validated OpenQASM compilation, local Qiskit statevector simulation up to 20 qubits, and explicit live QPU execution via the kernel runtime. Chat only uses explicitly configured gateway providers and enforces request limits, 1 MiB input and 5 MiB response caps, and strict JSON output. MCP client integration, network transports, and distributed job persistence are not implemented.
 - Quantum IR is a validated circuit front end, not hardware-aware optimization, scheduling, routing or a provider-specific transpiler.
 - Memory persistence is local SQLite. Optional Fernet encryption protects serialized episode and skill payload bodies; index fields (episode/skill IDs, QBus URI, timestamps, guild) remain plaintext. The key is caller-supplied, and a key fingerprint in local config prevents accidental wrong-key/plaintext opens. Key rotation and distributed replication are not implemented.
 - Federated aggregation is not secure aggregation and does not provide differential privacy.
