@@ -7,6 +7,7 @@ never silently routes to a paid provider: only configured endpoints are eligible
 from __future__ import annotations
 
 import ipaddress
+import json
 import math
 import os
 import threading
@@ -190,6 +191,10 @@ class LLMGateway:
             ],
         }
 
+    @staticmethod
+    def _reject_nonfinite_json(value: str) -> None:
+        raise ValueError(f"Non-finite JSON numeric constant: {value}")
+
     def chat(
         self,
         messages: list[ChatMessage],
@@ -216,8 +221,14 @@ class LLMGateway:
                 raise TypeError("messages must contain ChatMessage instances")
             if not isinstance(message.role, str) or message.role not in valid_roles:
                 raise ValueError("unsupported message role: expected a supported role string")
-            if not isinstance(message.content, str) or not message.content.strip():
-                raise ValueError("message content must be a non-empty string")
+            if (
+                not isinstance(message.content, str)
+                or (
+                    not message.content.strip()
+                    and not (message.role == "assistant" and message.tool_calls)
+                )
+            ):
+                raise ValueError("message content must be non-empty except for assistant tool-call messages")
             if len(message.content) > 100_000:
                 raise ValueError("message content exceeds the 100000 character limit")
             total_content_chars += len(message.content)
