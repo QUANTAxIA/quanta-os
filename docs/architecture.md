@@ -12,7 +12,7 @@ States are STOPPED, STARTING, RUNNING, DEGRADED, and STOPPING. Provider discover
 - **Q-VHR:** HMAC signature over canonical manifest data; mutable telemetry is excluded. Duplicate identical discovery is idempotent; serial collisions with differing configuration fail.
 - **Q-AIRM:** signed identity validation before secure directory registration; directory indexes are lock-protected.
 - **Q-MEM:** process-local working/semantic buffers and optional SQLite persistence for episodic records and peer-approved skills.
-- **LLM gateway:** ordered Gemini, Groq, OpenRouter and local Ollama endpoints; missing keys are skipped and errors sanitized.
+- **LLM gateway:** ordered Gemini, Groq, OpenRouter and local Ollama endpoints; missing keys are skipped and errors sanitized. Cloud endpoints require HTTPS; plaintext HTTP is restricted to local loopback Ollama endpoints.
 - **Federated engine:** round-checked sample-weighted FedAvg over validated parameter deltas. Secure aggregation, differential privacy and authenticated participant enrollment are not implemented.
 - **Quantum IR/compiler:** typed circuit description compiled into Qiskit QuantumCircuit. Validates qubit references, gate parameters, supported basis gates and two-qubit coupling before producing a circuit. It does not claim to optimize or transpile for a live backend.
 
