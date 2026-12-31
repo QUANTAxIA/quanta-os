@@ -151,8 +151,8 @@ class LLMGateway:
             raise ValueError("messages must contain at most 128 entries")
         if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or not 0 <= temperature <= 2:
             raise ValueError("temperature must be finite and between 0 and 2")
-        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1:
-            raise ValueError("max_tokens must be a positive integer")
+        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 1 <= max_tokens <= 32768:
+            raise ValueError("max_tokens must be an integer from 1 to 32768")
         valid_roles = {"system", "developer", "user", "assistant", "tool"}
         total_content_chars = 0
         for message in messages:
