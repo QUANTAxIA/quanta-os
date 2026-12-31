@@ -280,3 +280,17 @@ def test_rejects_oversized_total_message_content() -> None:
     messages = [ChatMessage("user", "x" * 100_000)] * 6
     with pytest.raises(ValueError, match="total message content"):
         gateway.chat(messages)
+
+
+@pytest.mark.parametrize("role", [None, 1, [], {}])
+def test_non_string_message_role_rejected(role: object) -> None:
+    gateway = LLMGateway([])
+    with pytest.raises(ValueError, match="message role"):
+        gateway.chat([ChatMessage(role, "hello")])  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("message", [None, "hello", {}, 42])
+def test_non_chat_message_entries_rejected(message: object) -> None:
+    gateway = LLMGateway([])
+    with pytest.raises(TypeError, match="ChatMessage instances"):
+        gateway.chat([message])  # type: ignore[list-item]
