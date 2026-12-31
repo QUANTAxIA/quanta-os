@@ -145,3 +145,15 @@ def test_remote_worker_server_copies_inventory_before_serving() -> None:
         assert response.json() == {"devices": INVENTORY}
     finally:
         instance.close()
+
+
+def test_remote_worker_server_rejects_nonfinite_json_payload(
+    worker_server: RemoteWorkerServer,
+) -> None:
+    response = httpx.post(
+        endpoint(worker_server) + "/v1/compute/execute",
+        headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
+        content=b'{"slot_id":"cpu-0","payload":{"value":NaN}}',
+    )
+    assert response.status_code == 400
+    assert response.json() == {"error": "invalid_json"}
