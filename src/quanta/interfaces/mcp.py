@@ -273,13 +273,28 @@ class QuantaMCPServer:
             return {}
         raise MCPProtocolError(-32601, f"Method not found: {method}")
 
+    @staticmethod
+    def _reject_nonfinite_json(value: str) -> None:
+        raise ValueError(f"Invalid JSON numeric constant: {value}")
+
     def serve_stdio(self, input_stream: Any = None, output_stream: Any = None) -> None:
-        """Read one JSON-RPC object per line and write one response per request."""
+        """Read bounded JSON-RPC lines and write one response per request."""
         source = input_stream or sys.stdin.buffer
         sink = output_stream or sys.stdout.buffer
-        for line in source:
+        while True:
+            line = source.readline(MAX_MESSAGE_BYTES + 1)
+            if not line:
+                break
+            oversized = len(line) > MAX_MESSAGE_BYTES
+            while not line.endswith(b"\\n") and len(line) > 0:
+                chunk = source.readline(MAX_MESSAGE_BYTES + 1)
+                if not chunk:
+                    break
+                if len(chunk) > MAX_MESSAGE_BYTES:
+                    oversized = True
+                line = chunk
             response: dict[str, Any] | None
-            if len(line) > MAX_MESSAGE_BYTES:
+            if oversized:
                 response = {
                     "jsonrpc": "2.0",
                     "id": None,
@@ -287,9 +302,9 @@ class QuantaMCPServer:
                 }
             else:
                 try:
-                    request = json.loads(line)
+                    request = json.loads(line, parse_constant=self._reject_nonfinite_json)
                     response = self.handle(request)
-                except (json.JSONDecodeError, UnicodeDecodeError):
+                except (json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError):
                     response = {
                         "jsonrpc": "2.0",
                         "id": None,
@@ -302,7 +317,7 @@ class QuantaMCPServer:
                         "error": {"code": exc.code, "message": exc.message},
                     }
             if response is not None:
-                sink.write(json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n")
+                sink.write(json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\\n")
                 sink.flush()
 
 
