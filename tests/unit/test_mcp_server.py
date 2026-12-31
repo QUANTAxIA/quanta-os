@@ -621,5 +621,5 @@ def test_mcp_optimizer_applies_registered_qpu_constraints() -> None:
         )
     )
     assert result is not None
-    assert "result" in result, result
+    assert "structuredContent" in result["result"], result["result"]
     assert result["result"]["structuredContent"]["backend_serial"] == manifest.serial_number
