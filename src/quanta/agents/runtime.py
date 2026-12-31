@@ -101,6 +101,10 @@ class QuantaAgentRuntime:
         self._completed_task_ids: set[str] = set()
         self._qbus_uri = f"qbus://agent/{agent_serial}/tasks"
 
+    def has_tool(self, name: str) -> bool:
+        """Return whether a canonical agent tool name is registered."""
+        return name in self._tools
+
     def register_tool(self, tool: AgentTool) -> None:
         """Register a unique tool with a bounded JSON-object input schema."""
         if not isinstance(tool.name, str) or not tool.name or len(tool.name) > 128:
