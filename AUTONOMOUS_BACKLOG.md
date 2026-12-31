@@ -17,7 +17,7 @@ This backlog is a manually maintained implementation and validation plan. Work i
 
 ## Priority 1 — core product integration
 
-- [ ] Add MCP protocol server and expose only explicit, validated Quanta runtime tools.
+- [x] Add MCP stdio protocol server exposing safe hardware inventory and validated circuit compilation tools. (Client integration, network transports, and workload-execution tools remain open.)
 - [ ] Connect compiler output to a runtime execution API with capability discovery and explicit backend selection.
 - [ ] Add backend-aware transpilation, routing, gate decomposition, and scheduling.
 - [ ] Add end-to-end integration tests for IR → compile → runtime → HAL → provider response using test doubles.
