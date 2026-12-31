@@ -17,3 +17,7 @@ docs
 .env
 .env.*
 !.env.example
+
+*.db
+*.sqlite
+*.sqlite3
