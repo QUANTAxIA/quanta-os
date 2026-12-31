@@ -33,4 +33,9 @@ jobs:
           fi
       - name: Build production container
         if: matrix.python-version == '3.11'
-        run: docker build --tag quanta-os:ci .
+        run: |
+          docker build --tag quanta-os:ci .
+          test "$(docker inspect --format '{{.Config.User}}' quanta-os:ci)" = "quanta:quanta"
+          response="$(printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"0.0.0"}}}' | docker run --rm -i -e QUANTA_KERNEL_SECRET=0123456789abcdef0123456789abcdef quanta-os:ci)"
+          grep -q '"serverInfo":{"name":"quanta-os"' <<< "$response"
+
