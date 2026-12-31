@@ -51,7 +51,7 @@ async def test_job_manager_persists_success_and_result_across_restart(tmp_path: 
     runtime = FakeRuntime()
     manager = QuantaJobManager(runtime, database_path=database)
     manifest = qpu_manifest()
-    created = await manager.submit(manifest, {"shots": 10}, job_id="job-success")
+    created = await manager.submit(manifest, {"openqasm3": "OPENQASM 3;", "shots": 10}, job_id="job-success")
     assert created.status == "QUEUED"
     await asyncio.sleep(0.05)
     completed = await manager.status("job-success")
@@ -81,7 +81,7 @@ async def test_job_manager_cancellation_waits_for_runtime_cleanup() -> None:
 
     runtime.execute_workload = slow_execution  # type: ignore[method-assign]
     manager = QuantaJobManager(runtime)
-    await manager.submit(qpu_manifest(), {"shots": 10}, job_id="job-cancel")
+    await manager.submit(qpu_manifest(), {"openqasm3": "OPENQASM 3;", "shots": 10}, job_id="job-cancel")
     await runtime.started.wait()
     cancelled = await manager.cancel("job-cancel")
     assert cancelled.status == "CANCELLED"
@@ -106,9 +106,9 @@ def test_job_store_marks_running_jobs_interrupted_after_restart(tmp_path: Path) 
 @pytest.mark.asyncio
 async def test_job_manager_rejects_duplicate_job_ids() -> None:
     manager = QuantaJobManager(FakeRuntime())
-    await manager.submit(qpu_manifest(), {"shots": 1}, job_id="same-id")
+    await manager.submit(qpu_manifest(), {"openqasm3": "OPENQASM 3;", "shots": 1}, job_id="same-id")
     with pytest.raises(ValueError, match="already exists"):
-        await manager.submit(qpu_manifest(), {"shots": 1}, job_id="same-id")
+        await manager.submit(qpu_manifest(), {"openqasm3": "OPENQASM 3;", "shots": 1}, job_id="same-id")
     await manager.shutdown()
 
 
@@ -116,7 +116,7 @@ async def test_job_manager_rejects_duplicate_job_ids() -> None:
 async def test_job_manager_rejects_empty_explicit_job_id() -> None:
     manager = QuantaJobManager(FakeRuntime())
     with pytest.raises(ValueError, match="job_id"):
-        await manager.submit(qpu_manifest(), {"shots": 1}, job_id="")
+        await manager.submit(qpu_manifest(), {"openqasm3": "OPENQASM 3;", "shots": 1}, job_id="")
     await manager.shutdown()
 
 
@@ -129,7 +129,7 @@ async def test_job_manager_persists_sanitized_failure_state() -> None:
 
     runtime.execute_workload = failed_execution  # type: ignore[method-assign]
     manager = QuantaJobManager(runtime)
-    await manager.submit(qpu_manifest(), {"shots": 10}, job_id="job-failed")
+    await manager.submit(qpu_manifest(), {"openqasm3": "OPENQASM 3;", "shots": 10}, job_id="job-failed")
     await asyncio.sleep(0.02)
     failed = await manager.status("job-failed")
     assert failed.status == "FAILED"
