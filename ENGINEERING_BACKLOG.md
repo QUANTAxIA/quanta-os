@@ -18,9 +18,9 @@ This backlog is a manually maintained implementation and validation plan. Work i
 ## Priority 1 — core product integration
 
 - [x] Add MCP stdio protocol server exposing hardware inventory, validated circuit compilation, and explicit QPU execution through HAL.
-- [ ] Connect compiler output to a runtime execution API with capability discovery and explicit backend selection.
+- [x] Connect compiler output to the kernel/HAL execution path with capability checks and explicit QPU selection via MCP.
 - [ ] Add backend-aware transpilation, routing, gate decomposition, and scheduling.
-- [ ] Add end-to-end integration tests for IR → compile → runtime → HAL → provider response using test doubles.
+- [x] Add end-to-end test for IR → compile → runtime → HAL driver response using a controlled test driver.
 - [ ] Add real-provider smoke tests that are opt-in and clearly separate from default CI.
 
 ## Priority 2 — reliability and security
