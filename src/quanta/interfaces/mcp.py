@@ -17,6 +17,7 @@ from typing import Any
 
 from pydantic import ValidationError
 from qiskit import qasm3  # type: ignore[import-untyped]
+from qiskit.quantum_info import Statevector  # type: ignore[import-untyped]
 
 from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
 from quanta.core.registry import QuantaHardwareRegistry
@@ -139,6 +140,22 @@ class QuantaMCPServer:
                 },
                 self._compile_circuit,
             ),
+            "quanta.quantum.simulate": (
+                {
+                    "name": "quanta.quantum.simulate",
+                    "description": "Run a bounded local Qiskit statevector simulation without provider credentials or hardware.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "circuit": {"type": "object", "description": "CircuitIR JSON; at most 20 qubits."},
+                            "shots": {"type": "integer", "minimum": 1, "maximum": 100000},
+                        },
+                        "required": ["circuit"],
+                        "additionalProperties": False,
+                    },
+                },
+                self._simulate_circuit,
+            ),
             "quanta.quantum.execute": (
                 {
                     "name": "quanta.quantum.execute",
@@ -245,6 +262,41 @@ class QuantaMCPServer:
             "num_clbits": compiled.num_clbits,
             "depth": compiled.depth(),
             "operation_count": len(compiled.data),
+        }
+
+    def _simulate_circuit(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Run a small circuit locally with a bounded statevector memory footprint."""
+        try:
+            circuit = CircuitIR.model_validate(arguments["circuit"])
+        except (ValidationError, TypeError, KeyError) as exc:
+            raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        if circuit.num_qubits > 20:
+            raise MCPProtocolError(-32602, "Local statevector simulation is limited to 20 qubits.")
+        shots = arguments.get("shots", 4096)
+        if isinstance(shots, bool) or not isinstance(shots, int) or not 1 <= shots <= 100000:
+            raise MCPProtocolError(-32602, "shots must be an integer from 1 to 100000.")
+        measured = False
+        for operation in circuit.operations:
+            if operation.gate == "measure":
+                measured = True
+            elif measured:
+                raise MCPProtocolError(
+                    -32602,
+                    "Statevector simulation supports terminal measurements only.",
+                )
+        try:
+            compiled = self.compiler.compile(circuit)
+            unmeasured = compiled.remove_final_measurements(inplace=False)
+            state = Statevector.from_instruction(unmeasured)
+            counts = state.sample_counts(shots=shots)
+        except ValueError as exc:
+            raise MCPProtocolError(-32602, str(exc)) from exc
+        return {
+            "simulator": "qiskit-statevector",
+            "qubits": circuit.num_qubits,
+            "shots": shots,
+            "depth": unmeasured.depth(),
+            "counts": counts,
         }
 
     def _execute_circuit(self, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -443,6 +495,7 @@ class QuantaMCPServer:
                 "quanta.hardware.list": set(),
                 "quanta.runtime.health": set(),
                 "quanta.quantum.compile": {"circuit", "backend_serial"},
+                "quanta.quantum.simulate": {"circuit", "shots"},
                 "quanta.quantum.execute": {"circuit", "backend_serial", "shots"},
             }
             if set(arguments) - allowed_by_tool[name]:
