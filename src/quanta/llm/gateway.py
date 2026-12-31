@@ -6,6 +6,7 @@ never silently routes to a paid provider: only configured endpoints are eligible
 
 from __future__ import annotations
 
+import ipaddress
 import math
 import os
 import time
@@ -110,6 +111,14 @@ class LLMGateway:
                 raise ValueError("provider base_url must be a valid HTTP(S) URL without userinfo, query, or fragment")
             if not isinstance(provider.enabled, bool) or not isinstance(provider.local, bool):
                 raise TypeError("provider enabled and local flags must be booleans")
+            hostname = parsed_url.hostname.lower()
+            loopback = hostname == "localhost" or hostname.endswith(".localhost")
+            try:
+                loopback = loopback or ipaddress.ip_address(hostname).is_loopback
+            except ValueError:
+                pass
+            if parsed_url.scheme != "https" and not (provider.local and loopback):
+                raise ValueError("provider endpoints require HTTPS; HTTP is allowed only for local loopback providers")
         self.providers = configured
         self.timeout = timeout
         self.max_attempts_per_provider = max_attempts_per_provider
