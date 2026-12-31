@@ -4,6 +4,7 @@ import json
 
 import httpx
 import pytest
+from cryptography.fernet import Fernet
 
 from quanta.agents.memory.fabric import QuantaMemoryFabric
 from quanta.agents.runtime import QuantaAgentRuntime
@@ -90,3 +91,30 @@ def test_agent_runner_requires_boolean_memory_flag() -> None:
     runner = QuantaAgentRuntime("AGENT-5", LLMGateway([]), QuantaMemoryFabric("QVM-AGENT"))
     with pytest.raises(ValueError, match="include_memory"):
         runner.run_task("task", include_memory="false")  # type: ignore[arg-type]
+
+
+def test_agent_task_idempotency_survives_memory_reconstruction(tmp_path) -> None:
+    database = tmp_path / "agent-memory.db"
+    key = Fernet.generate_key()
+    first_memory = QuantaMemoryFabric(
+        qvm_serial="QVM-AGENT", database_path=str(database), encryption_key=key
+    )
+    first_runner = QuantaAgentRuntime(
+        "AGENT-PERSISTENT",
+        gateway_with_handler(
+            lambda request: httpx.Response(
+                200, json={"choices": [{"message": {"content": "persisted answer"}}]}
+            )
+        ),
+        first_memory,
+    )
+    first_runner.run_task("persist this task", task_id="durable-task")
+
+    reopened_memory = QuantaMemoryFabric(
+        qvm_serial="QVM-AGENT", database_path=str(database), encryption_key=key
+    )
+    restarted_runner = QuantaAgentRuntime(
+        "AGENT-PERSISTENT", LLMGateway([]), reopened_memory
+    )
+    with pytest.raises(ValueError, match="already exists in persistent memory"):
+        restarted_runner.run_task("persist this task", task_id="durable-task")
