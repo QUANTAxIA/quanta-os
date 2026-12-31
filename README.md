@@ -27,6 +27,23 @@ quanta-sh runtime-health loads configured drivers, discovers provider hardware, 
 
 Install the package with `python -m pip install -e .[dev]`, then configure `QUANTA_KERNEL_SECRET` as a hex-encoded secret of at least 16 bytes. Optionally set `IBM_QUANTUM_TOKEN` and `QUANTA_REMOTE_WORKERS` to discover live provider hardware. Launch `quanta-mcp` as an MCP stdio server from a compatible client configuration. It exposes `quanta.hardware.list`, `quanta.quantum.compile`, and `quanta.quantum.execute`. Execute requires an explicit registered QPU serial, validates the circuit against device capabilities, limits shots to 100,000, and submits OpenQASM through the running kernel/HAL. Provider execution can incur charges. The server does not expose a network listener.
 
+## Container build
+
+The container runs the MCP stdio process as a non-root user; it does not publish a network port. Build with `docker build -t quanta-os:latest .`. Copy `.env.example` to `.env`, generate a new 32-byte hex kernel secret, and add only the provider credentials you actually use. Launch from an MCP client using a Docker stdio command such as:
+
+\`\`\`json
+{
+  "mcpServers": {
+    "quanta-os": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "--env-file", "/absolute/path/to/quanta-os/.env", "quanta-os:latest"]
+    }
+  }
+}
+\`\`\`
+
+Keep `.env` out of version control and restrict file permissions. The container runs with provider credentials passed as environment variables; use your platform's secret injection for deployed environments instead of committing env files.
+
 ## Durable agent memory
 
 \`\`\`python
