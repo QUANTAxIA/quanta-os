@@ -22,6 +22,16 @@ import httpx
 class ChatMessage:
     role: str
     content: str
+    tool_calls: list[dict[str, Any]] | None = None
+    tool_call_id: str | None = None
+    name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LLMToolCall:
+    call_id: str
+    name: str
+    arguments: dict[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +50,7 @@ class LLMResponse:
     provider: str
     model: str
     attempts: int
+    tool_calls: tuple[LLMToolCall, ...] = ()
 
 
 class LLMUnavailable(RuntimeError):
@@ -186,6 +197,7 @@ class LLMGateway:
         temperature: float = 0.2,
         max_tokens: int = 4096,
         cancellation_event: threading.Event | None = None,
+        tools: list[dict[str, Any]] | None = None,
     ) -> LLMResponse:
         if not isinstance(messages, list):
             raise TypeError("messages must be a list of ChatMessage instances")
@@ -211,6 +223,22 @@ class LLMGateway:
             total_content_chars += len(message.content)
         if total_content_chars > 500_000:
             raise ValueError("total message content exceeds the 500000 character limit")
+        if tools is not None:
+            if not isinstance(tools, list) or not 1 <= len(tools) <= 20:
+                raise ValueError("tools must contain 1-20 OpenAI-compatible tool definitions")
+            names: set[str] = set()
+            for tool in tools:
+                function = tool.get("function") if isinstance(tool, dict) else None
+                name = function.get("name") if isinstance(function, dict) else None
+                if (
+                    not isinstance(name, str)
+                    or not name
+                    or len(name) > 128
+                    or name in names
+                    or not isinstance(function.get("parameters"), dict)
+                ):
+                    raise ValueError("tool definitions require unique names and JSON object schemas")
+                names.add(name)
         failures: list[str] = []
         attempts = 0
         now = time.monotonic()
@@ -233,9 +261,22 @@ class LLMGateway:
                         response = client.post(
                             provider.base_url.rstrip("/") + "/chat/completions",
                             headers={"Authorization": f"Bearer {provider.api_key}", "Content-Type": "application/json"},
-                            json={"model": provider.model,
-                                  "messages": [{"role": m.role, "content": m.content} for m in messages],
-                                  "temperature": temperature, "max_tokens": max_tokens},
+                            json={
+                                "model": provider.model,
+                                "messages": [
+                                    {
+                                        "role": message.role,
+                                        "content": message.content,
+                                        **({"tool_calls": message.tool_calls} if message.tool_calls else {}),
+                                        **({"tool_call_id": message.tool_call_id} if message.tool_call_id else {}),
+                                        **({"name": message.name} if message.name else {}),
+                                    }
+                                    for message in messages
+                                ],
+                                "temperature": temperature,
+                                "max_tokens": max_tokens,
+                                **({"tools": tools, "tool_choice": "auto"} if tools else {}),
+                            },
                         )
                     if cancellation_event is not None and cancellation_event.is_set():
                         raise LLMCancelled("LLM request cancelled by caller.")
@@ -257,16 +298,51 @@ class LLMGateway:
                         self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                         break
                     data = response.json()
-                    content = data["choices"][0]["message"]["content"]
-                    if not isinstance(content, str) or not content.strip():
+                    message = data["choices"][0]["message"]
+                    content = message.get("content") or ""
+                    raw_tool_calls = message.get("tool_calls") or []
+                    if not isinstance(content, str) or len(content) > 1_000_000:
+                        failures.append(f"{provider.name}: invalid or oversized response content")
+                        self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                        break
+                    if not isinstance(raw_tool_calls, list) or len(raw_tool_calls) > 10:
+                        failures.append(f"{provider.name}: invalid or excessive tool calls")
+                        self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                        break
+                    parsed_tool_calls: list[LLMToolCall] = []
+                    for raw_call in raw_tool_calls:
+                        if not isinstance(raw_call, dict):
+                            raise ValueError("invalid tool call")
+                        function = raw_call.get("function")
+                        call_id = raw_call.get("id")
+                        name = function.get("name") if isinstance(function, dict) else None
+                        raw_arguments = function.get("arguments") if isinstance(function, dict) else None
+                        if isinstance(raw_arguments, str):
+                            arguments = json.loads(raw_arguments, parse_constant=self._reject_nonfinite_json)
+                        else:
+                            arguments = raw_arguments
+                        if (
+                            not isinstance(call_id, str)
+                            or not call_id
+                            or len(call_id) > 128
+                            or not isinstance(name, str)
+                            or not name
+                            or not isinstance(arguments, dict)
+                        ):
+                            raise ValueError("invalid tool call fields")
+                        parsed_tool_calls.append(LLMToolCall(call_id, name, arguments))
+                    if not content.strip() and not parsed_tool_calls:
                         failures.append(f"{provider.name}: empty response")
                         self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                         break
-                    if len(content) > 1_000_000:
-                        failures.append(f"{provider.name}: response exceeds 1000000 character limit")
+                    if parsed_tool_calls and tools is None:
+                        failures.append(f"{provider.name}: unsolicited tool call")
                         self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                         break
-                    return LLMResponse(content, provider.name, provider.model, attempts)
+                    return LLMResponse(
+                        content, provider.name, provider.model, attempts, tuple(parsed_tool_calls)
+                    )
+
                 except httpx.HTTPStatusError as exc:
                     self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                     failures.append(f"{provider.name}: HTTP {exc.response.status_code}")
