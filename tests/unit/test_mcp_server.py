@@ -800,3 +800,49 @@ def test_mcp_quantum_submit_and_job_status_are_persistent() -> None:
         loop.call_soon_threadsafe(loop.stop)
         thread.join(timeout=2)
         loop.close()
+
+
+def test_mcp_agent_can_call_registered_hardware_inventory_tool() -> None:
+    request_payloads: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.read().decode())
+        request_payloads.append(payload)
+        if len(request_payloads) == 1:
+            message = {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "inventory-call",
+                        "type": "function",
+                        "function": {"name": "quanta.hardware.list", "arguments": "{}"},
+                    }
+                ],
+            }
+        else:
+            assert request_payloads[-1]["messages"][-1]["role"] == "tool"
+            assert request_payloads[-1]["messages"][-1]["content"] == '{"devices":[],"count":0}'
+            message = {"content": "No registered hardware is available."}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    gateway = LLMGateway(
+        [ProviderConfig("agent-tools", "https://llm.example/v1", "model", "key")],
+        transport=httpx.MockTransport(handler),
+    )
+    memory = QuantaMemoryFabric(qvm_serial="QVM-MCP-TOOLS")
+    runner = QuantaAgentRuntime("AGENT-MCP-TOOLS", gateway, memory)
+    instance = QuantaMCPServer(
+        server().registry, llm_gateway=gateway, agent_runtime=runner
+    )
+    instance.handle(request("initialize"))
+    result = instance.handle(
+        request(
+            "tools/call",
+            {"name": "quanta.agent.run", "arguments": {"prompt": "list hardware"}},
+        )
+    )
+    assert result is not None
+    output = result["result"]["structuredContent"]
+    assert output["response"] == "No registered hardware is available."
+    assert output["tools_used"] == ["quanta.hardware.list"]
+    assert output["tool_calls"] == 1
