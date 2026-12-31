@@ -24,7 +24,7 @@ The IBM driver uses the `ibm_quantum_platform` channel and requires `IBM_QUANTUM
 ### Remote classical workers
 `RemoteComputeNodeDriver` accepts endpoint objects containing `url` and `auth_token`, plus optional `region` and `cluster`. HTTPS is required except loopback development addresses. URL userinfo, query strings, and fragments are rejected before bearer-token use. Inventory device classes are restricted to QVG/QVT/QVC; slot identifiers, metrics, and generations are validated. Workload payloads must be finite JSON objects up to 1 MB. Inventory and health GETs retry transient network, 429, and 5xx failures once; authentication failures and execution POSTs are not retried to avoid duplicate jobs.
 
-The repository currently contains the client driver and runtime contract, not a production worker daemon/server implementation. A remote endpoint must implement the inventory, execute, and health routes expected by the driver. The driver does not claim a successful remote execution without a provider response.
+The repository includes a stdlib reference daemon in `src/quanta/hal/remote_worker_server.py` implementing the inventory, execute, and health routes expected by the client. It uses constant-time bearer-token comparison, bounded JSON requests/responses, and a pluggable executor/health callback; it does not emulate hardware or ship a GPU/TPU execution engine. Deploy it only behind a trusted HTTPS reverse proxy or private tunnel. The client does not claim a successful remote execution without a provider response.
 
 ## Autonomous engineering loop
 
