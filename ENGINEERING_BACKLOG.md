@@ -41,7 +41,7 @@ This backlog is a manually maintained implementation and validation plan. Work i
 - [x] Provide a non-root, multi-stage MCP stdio container image, env template, secret-exclusion rules, and Docker build gate. (Managed secrets, network TLS termination, and operational observability remain deployment-owner tasks.)
 - [ ] Complete opt-in live-provider smoke and operational deployment checks; CI mocks validate contracts but do not prove QPU access.
 - [ ] Publish stable API docs, versioning policy, and release automation.
-- [x] Expand CI to Python 3.11/3.12 and verify container image builds on 3.11.
+- [x] Expand CI to Python 3.11/3.12, verify container image builds on 3.11, and enforce 80% minimum package coverage.
 - [ ] Add performance benchmarks for QBus, registry concurrency, compiler lowering, and worker throughput.
 
 Items are complete only when code, tests, documentation, and applicable CI gates are updated. Hardware-specific claims require a successful provider run; mocked tests are not evidence of live quantum execution.
