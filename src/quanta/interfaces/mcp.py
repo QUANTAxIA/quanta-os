@@ -19,6 +19,7 @@ from qiskit import qasm3  # type: ignore[import-untyped]
 from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
 from quanta.core.registry import QuantaHardwareRegistry
 from quanta.core.runtime import QuantaKernelRuntime
+from quanta.llm.gateway import ChatMessage, LLMGateway, LLMUnavailable
 
 MAX_MESSAGE_BYTES = 1_048_576
 MCP_PROTOCOL_VERSION = "2025-03-26"
@@ -45,13 +46,45 @@ class QuantaMCPServer:
         compiler: QuantumCircuitCompiler | None = None,
         runtime: QuantaKernelRuntime | None = None,
         runtime_loop: asyncio.AbstractEventLoop | None = None,
+        llm_gateway: LLMGateway | None = None,
     ) -> None:
         self.registry = registry
         self.compiler = compiler or QuantumCircuitCompiler()
         self.runtime = runtime
         self.runtime_loop = runtime_loop
+        self.llm_gateway = llm_gateway or LLMGateway()
         self._initialized = False
         self._tools: dict[str, tuple[dict[str, Any], ToolHandler]] = {
+            "quanta.llm.chat": (
+                {
+                    "name": "quanta.llm.chat",
+                    "description": "Send bounded chat messages to a configured LLM provider pool. Only explicitly configured providers are eligible.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "messages": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 128,
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "role": {"type": "string", "enum": ["system", "developer", "user", "assistant", "tool"]},
+                                        "content": {"type": "string", "minLength": 1, "maxLength": 100000},
+                                    },
+                                    "required": ["role", "content"],
+                                    "additionalProperties": False,
+                                },
+                            },
+                            "temperature": {"type": "number", "minimum": 0, "maximum": 2},
+                            "max_tokens": {"type": "integer", "minimum": 1, "maximum": 32768},
+                        },
+                        "required": ["messages"],
+                        "additionalProperties": False,
+                    },
+                },
+                self._llm_chat,
+            ),
             "quanta.hardware.list": (
                 {
                     "name": "quanta.hardware.list",
@@ -115,6 +148,37 @@ class QuantaMCPServer:
                 },
                 self._execute_circuit,
             ),
+        }
+
+    def _llm_chat(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Call the configured provider pool with validated, bounded chat messages."""
+        raw_messages = arguments.get("messages")
+        if not isinstance(raw_messages, list) or not raw_messages:
+            raise MCPProtocolError(-32602, "messages must be a non-empty list.")
+        if len(raw_messages) > 128:
+            raise MCPProtocolError(-32602, "messages may contain at most 128 entries.")
+        messages: list[ChatMessage] = []
+        for item in raw_messages:
+            if not isinstance(item, dict) or set(item) != {"role", "content"}:
+                raise MCPProtocolError(-32602, "Each message requires only role and content.")
+            if not isinstance(item["role"], str) or not isinstance(item["content"], str):
+                raise MCPProtocolError(-32602, "Message role and content must be strings.")
+            messages.append(ChatMessage(role=item["role"], content=item["content"]))
+        temperature = arguments.get("temperature", 0.2)
+        max_tokens = arguments.get("max_tokens", 4096)
+        try:
+            response = self.llm_gateway.chat(
+                messages, temperature=temperature, max_tokens=max_tokens
+            )
+        except LLMUnavailable as exc:
+            raise MCPProtocolError(-32000, "No configured LLM provider could complete the request.") from exc
+        except (TypeError, ValueError) as exc:
+            raise MCPProtocolError(-32602, str(exc)) from exc
+        return {
+            "content": response.content,
+            "provider": response.provider,
+            "model": response.model,
+            "attempts": response.attempts,
         }
 
     def _runtime_health(self, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -286,6 +350,7 @@ class QuantaMCPServer:
             if not isinstance(arguments, dict):
                 raise MCPProtocolError(-32602, "Tool arguments must be an object.")
             allowed_by_tool = {
+                "quanta.llm.chat": {"messages", "temperature", "max_tokens"},
                 "quanta.hardware.list": set(),
                 "quanta.runtime.health": set(),
                 "quanta.quantum.compile": {"circuit", "backend_serial"},
