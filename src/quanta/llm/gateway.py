@@ -324,7 +324,7 @@ class LLMGateway:
                     call_ids: set[str] = set()
                     for raw_call in raw_tool_calls:
                         if not isinstance(raw_call, dict):
-                            raise ValueError("invalid tool call")
+                            raise TypeError("invalid tool call")
                         function = raw_call.get("function")
                         call_id = raw_call.get("id")
                         name = function.get("name") if isinstance(function, dict) else None
