@@ -874,3 +874,21 @@ def test_mcp_agent_tool_rejects_boolean_for_integer_token_limit() -> None:
     assert response is not None
     assert response["error"]["code"] == -32602
     assert "integer" in response["error"]["message"]
+
+
+def test_mcp_compile_rejects_circuit_above_operation_limit() -> None:
+    instance = server()
+    instance.handle(request("initialize"))
+    circuit = {
+        "num_qubits": 1,
+        "operations": [{"gate": "h", "qubits": [0]}] * 20_001,
+    }
+    response = instance.handle(
+        request(
+            "tools/call",
+            {"name": "quanta.quantum.compile", "arguments": {"circuit": circuit}},
+        )
+    )
+    assert response is not None
+    assert response["error"]["code"] == -32602
+    assert "20000 operations" in response["error"]["message"]
