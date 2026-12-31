@@ -1,0 +1,229 @@
+"""Minimal MCP JSON-RPC stdio server exposing explicit Quanta kernel tools.
+
+The implementation intentionally supports the MCP stdio transport only. It does not
+open network listeners or implicitly grant remote access to hardware or credentials.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections.abc import Callable
+from typing import Any
+
+from pydantic import ValidationError
+from qiskit import qasm3
+
+from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
+from quanta.core.registry import QuantaHardwareRegistry
+
+MAX_MESSAGE_BYTES = 1_048_576
+MCP_PROTOCOL_VERSION = "2025-03-26"
+
+
+class MCPProtocolError(Exception):
+    """A JSON-RPC protocol error with a standard error code."""
+
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+ToolHandler = Callable[[dict[str, Any]], dict[str, Any]]
+
+
+class QuantaMCPServer:
+    """MCP stdio server with hardware inventory and validated circuit compilation tools."""
+
+    def __init__(
+        self,
+        registry: QuantaHardwareRegistry,
+        compiler: QuantumCircuitCompiler | None = None,
+    ) -> None:
+        self.registry = registry
+        self.compiler = compiler or QuantumCircuitCompiler()
+        self._initialized = False
+        self._tools: dict[str, tuple[dict[str, Any], ToolHandler]] = {
+            "quanta.hardware.list": (
+                {
+                    "name": "quanta.hardware.list",
+                    "description": "List registered hardware manifests without secrets or private endpoint references.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": False,
+                    },
+                },
+                self._list_hardware,
+            ),
+            "quanta.quantum.compile": (
+                {
+                    "name": "quanta.quantum.compile",
+                    "description": "Validate a portable Quanta circuit IR and return OpenQASM 3.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "circuit": {
+                                "type": "object",
+                                "description": "CircuitIR JSON: name, num_qubits, operations.",
+                            },
+                            "backend_serial": {
+                                "type": "string",
+                                "description": "Optional registered QPU serial for capability checks.",
+                            },
+                        },
+                        "required": ["circuit"],
+                        "additionalProperties": False,
+                    },
+                },
+                self._compile_circuit,
+            ),
+        }
+
+    def _list_hardware(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        del arguments
+        manifests = [
+            manifest.model_dump(
+                mode="json",
+                exclude={"internal_driver_id", "internal_endpoint_ref", "telemetry"},
+            )
+            for manifest in self.registry.list_devices()
+        ]
+        return {"devices": manifests, "count": len(manifests)}
+
+    def _compile_circuit(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        try:
+            circuit = CircuitIR.model_validate(arguments["circuit"])
+        except (ValidationError, TypeError, KeyError) as exc:
+            raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        capabilities = None
+        serial = arguments.get("backend_serial")
+        if serial is not None:
+            if not isinstance(serial, str) or not serial:
+                raise MCPProtocolError(-32602, "backend_serial must be a non-empty string.")
+            try:
+                manifest = self.registry.get_by_serial(serial)
+            except KeyError as exc:
+                raise MCPProtocolError(-32602, "Unknown registered backend serial.") from exc
+            if manifest.quantum_specs is None:
+                raise MCPProtocolError(-32602, "Selected backend has no quantum capabilities.")
+            capabilities = manifest.quantum_specs
+        try:
+            compiled = self.compiler.compile(circuit, capabilities)
+            source = qasm3.dumps(compiled)
+        except ValueError as exc:
+            raise MCPProtocolError(-32602, str(exc)) from exc
+        return {
+            "qasm3": source,
+            "num_qubits": compiled.num_qubits,
+            "num_clbits": compiled.num_clbits,
+            "depth": compiled.depth(),
+            "operation_count": len(compiled.data),
+        }
+
+    def handle(self, request: Any) -> dict[str, Any] | None:
+        """Handle one JSON-RPC message; notifications intentionally return no response."""
+        if not isinstance(request, dict) or request.get("jsonrpc") != "2.0":
+            raise MCPProtocolError(-32600, "Invalid JSON-RPC request.")
+        method = request.get("method")
+        if not isinstance(method, str):
+            raise MCPProtocolError(-32600, "Request method must be a string.")
+        has_id = "id" in request
+        request_id = request.get("id")
+        if has_id and not (
+            request_id is None or isinstance(request_id, (str, int, float))
+        ):
+            raise MCPProtocolError(-32600, "Request id must be string, number, or null.")
+        params = request.get("params", {})
+        if not isinstance(params, dict):
+            raise MCPProtocolError(-32600, "Request params must be an object.")
+
+        try:
+            result = self._dispatch(method, params)
+            if not has_id:
+                return None
+            return {"jsonrpc": "2.0", "id": request_id, "result": result}
+        except MCPProtocolError as exc:
+            if not has_id:
+                return None
+            return {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "error": {"code": exc.code, "message": exc.message},
+            }
+        except Exception as exc:  # noqa: BLE001 - protocol boundary must not leak internals
+            if not has_id:
+                return None
+            return {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "error": {"code": -32603, "message": f"Internal error: {type(exc).__name__}"},
+            }
+
+    def _dispatch(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        if method == "initialize":
+            self._initialized = True
+            return {
+                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": "quanta-os", "version": "0.1.0"},
+            }
+        if method == "notifications/initialized":
+            self._initialized = True
+            return {}
+        if method == "ping":
+            return {}
+        if method == "tools/list":
+            return {"tools": [definition for definition, _ in self._tools.values()]}
+        if method == "tools/call":
+            if not self._initialized:
+                raise MCPProtocolError(-32002, "MCP initialize handshake required.")
+            name = params.get("name")
+            arguments = params.get("arguments", {})
+            if not isinstance(name, str) or name not in self._tools:
+                raise MCPProtocolError(-32602, "Unknown tool name.")
+            if not isinstance(arguments, dict):
+                raise MCPProtocolError(-32602, "Tool arguments must be an object.")
+            try:
+                output = self._tools[name][1](arguments)
+            except MCPProtocolError as exc:
+                return {"content": [{"type": "text", "text": exc.message}], "isError": True}
+            return {
+                "content": [{"type": "text", "text": json.dumps(output, separators=(",", ":"))}],
+                "structuredContent": output,
+            }
+        if method.startswith("notifications/"):
+            return {}
+        raise MCPProtocolError(-32601, f"Method not found: {method}")
+
+    def serve_stdio(self, input_stream: Any = None, output_stream: Any = None) -> None:
+        """Read one JSON-RPC object per line and write one response per request."""
+        source = input_stream or sys.stdin.buffer
+        sink = output_stream or sys.stdout.buffer
+        for line in source:
+            if len(line) > MAX_MESSAGE_BYTES:
+                response = {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": "Message exceeds 1 MiB limit."},
+                }
+            else:
+                try:
+                    request = json.loads(line)
+                    response = self.handle(request)
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    response = {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {"code": -32700, "message": "Parse error."},
+                    }
+                except MCPProtocolError as exc:
+                    response = {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {"code": exc.code, "message": exc.message},
+                    }
+            if response is not None:
+                sink.write(json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n")
+                sink.flush()
