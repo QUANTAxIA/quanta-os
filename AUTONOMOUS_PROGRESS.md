@@ -37,3 +37,8 @@ Persistent handoff between autonomous runs. Append newest verified work at the t
 - 2026-12-28: Added provider-neutral LLM gateway, ordered failover/cooldown, secret-safe health reporting, unit tests, and setup documentation.
 - 2026-12-28: Replaced OpenAI Codex Action dependency in autonomous workflow with a bounded diff-based engineering runner using the gateway; added pre-commit quality gates and optional self-hosted runner support.
 - Next: run CI, configure at least one free-tier provider secret or a self-hosted Ollama runner, then verify a complete autonomous cycle.
+
+
+## Remote worker response bounds (2026-12-31)
+
+Remote worker inventory and health JSON bodies are limited to 2 MB, and execution result JSON bodies to 5 MB, before decoding. The shared bounded decoder rejects oversized bodies and regression tests cover both limits and valid JSON decoding. CI validation is pending.
