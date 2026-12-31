@@ -81,7 +81,7 @@ def test_tool_errors_are_structured_and_do_not_leak() -> None:
 
 def test_stdio_handles_jsonrpc_and_notifications() -> None:
     instance = server()
-    messages = b'{"jsonrpc":"2.0","id":1,"method":"initialize"}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"ping"}\n'
+    messages = b'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"ping"}\n'
     output = io.BytesIO()
     instance.serve_stdio(io.BytesIO(messages), output)
     replies = [json.loads(line) for line in output.getvalue().splitlines()]
