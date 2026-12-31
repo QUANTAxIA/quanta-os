@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hmac
 import json
+import math
+import re
 import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,10 +33,13 @@ class RemoteWorkerServer:
         executor: Callable[[str, dict[str, Any]], dict[str, Any]],
         health_provider: Callable[[str], dict[str, Any]] | None = None,
     ) -> None:
-        if not auth_token or len(auth_token) < 24:
-            raise ValueError("Remote worker auth token must contain at least 24 characters.")
-        if not isinstance(inventory, list) or not inventory:
-            raise ValueError("Remote worker inventory must be a non-empty list.")
+        if not isinstance(auth_token, str) or not 24 <= len(auth_token) <= 4096 or any(
+            character.isspace() or ord(character) < 33 for character in auth_token
+        ):
+            raise ValueError("Remote worker auth token must be 24-4096 non-whitespace characters.")
+        self._validate_inventory(inventory)
+        if not callable(executor) or (health_provider is not None and not callable(health_provider)):
+            raise TypeError("executor and health_provider must be callable.")
         self._token = auth_token
         self._inventory = inventory
         self._executor = executor
@@ -136,6 +141,68 @@ class RemoteWorkerServer:
 
         self._httpd = ThreadingHTTPServer((host, port), Handler)
         self._thread: threading.Thread | None = None
+        self._closed = False
+        self._lifecycle_lock = threading.Lock()
+
+    @staticmethod
+    def _validate_inventory(inventory: Any) -> None:
+        """Validate the public worker inventory contract before exposing it over HTTP."""
+        if not isinstance(inventory, list) or not inventory or len(inventory) > 1000:
+            raise ValueError("Remote worker inventory must contain 1-1000 device entries.")
+        allowed = {
+            "device_class", "architecture", "architecture_code", "compute_units",
+            "memory_gb", "local_slot_id", "generation", "peak_tflops_fp16",
+            "interconnect_gbps",
+        }
+        slots: set[str] = set()
+        for device in inventory:
+            if not isinstance(device, dict) or set(device) - allowed:
+                raise ValueError("Inventory entries must be objects with only supported fields.")
+            required = {
+                "device_class", "architecture", "architecture_code", "compute_units",
+                "memory_gb", "local_slot_id",
+            }
+            if required - set(device):
+                raise ValueError("Inventory entry is missing required fields.")
+            if device["device_class"] not in {"QVG", "QVT", "QVC"}:
+                raise ValueError("Inventory device_class must be QVG, QVT, or QVC.")
+            if not isinstance(device["architecture"], str) or not device["architecture"].strip() or len(device["architecture"]) > 128:
+                raise ValueError("Inventory architecture must be a non-empty string up to 128 chars.")
+            if not isinstance(device["architecture_code"], str) or not re.fullmatch(
+                r"[A-Za-z0-9_-]{2,6}", device["architecture_code"]
+            ):
+                raise ValueError("Inventory architecture_code must be 2-6 safe characters.")
+            slot = device["local_slot_id"]
+            if not isinstance(slot, (str, int)) or isinstance(slot, bool):
+                raise ValueError("Inventory local_slot_id must be a string or integer.")
+            slot_text = str(slot)
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slot_text) or slot_text in slots:
+                raise ValueError("Inventory local_slot_id must be unique and path-safe.")
+            slots.add(slot_text)
+            units = device["compute_units"]
+            if isinstance(units, bool) or not isinstance(units, int) or units < 1:
+                raise ValueError("Inventory compute_units must be a positive integer.")
+            memory = device["memory_gb"]
+            if isinstance(memory, bool) or not isinstance(memory, (int, float)) or not math.isfinite(memory) or memory <= 0:
+                raise ValueError("Inventory memory_gb must be finite and positive.")
+            generation = device.get("generation", 1)
+            if isinstance(generation, bool) or not isinstance(generation, int) or not 1 <= generation <= 99:
+                raise ValueError("Inventory generation must be an integer from 1 to 99.")
+            for field in ("peak_tflops_fp16", "interconnect_gbps"):
+                value = device.get(field)
+                if value is not None and (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or value <= 0
+                ):
+                    raise ValueError(f"Inventory {field} must be finite and positive.")
+        try:
+            encoded = json.dumps(inventory, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Inventory must contain finite JSON values.") from exc
+        if len(encoded.encode("utf-8")) > 2_000_000:
+            raise ValueError("Remote worker inventory exceeds the 2 MB limit.")
 
     @property
     def address(self) -> tuple[str, int]:
@@ -145,15 +212,26 @@ class RemoteWorkerServer:
 
     def start(self) -> None:
         """Start serving in a daemon thread; repeated starts are rejected."""
-        if self._thread is not None and self._thread.is_alive():
-            raise RuntimeError("Remote worker server is already running.")
-        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
-        self._thread.start()
+        with self._lifecycle_lock:
+            if self._closed:
+                raise RuntimeError("Remote worker server is closed.")
+            if self._thread is not None and self._thread.is_alive():
+                raise RuntimeError("Remote worker server is already running.")
+            self._httpd.daemon_threads = True
+            self._httpd.block_on_close = False
+            self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+            self._thread.start()
 
     def close(self) -> None:
         """Stop serving and release the listening socket."""
-        self._httpd.shutdown()
+        with self._lifecycle_lock:
+            if self._closed:
+                return
+            self._closed = True
+            thread = self._thread
+        if thread is not None and thread.is_alive():
+            self._httpd.shutdown()
+            thread.join(timeout=2)
         self._httpd.server_close()
-        if self._thread is not None:
-            self._thread.join(timeout=2)
+        with self._lifecycle_lock:
             self._thread = None
