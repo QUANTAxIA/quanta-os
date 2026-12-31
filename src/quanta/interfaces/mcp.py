@@ -280,7 +280,7 @@ class QuantaMCPServer:
             "quanta.job.cancel",
         }
         for tool_name, (definition, handler) in self._tools.items():
-            if tool_name not in agent_tool_names:
+            if tool_name not in agent_tool_names or self.agent_runtime.has_tool(tool_name):
                 continue
             if tool_name in {"quanta.runtime.health", "quanta.quantum.execute"} and self.runtime is None:
                 continue
