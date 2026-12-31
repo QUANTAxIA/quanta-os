@@ -461,70 +461,138 @@ class QuantaMCPServer:
     def _reject_nonfinite_json(value: str) -> None:
         raise ValueError(f"Invalid JSON numeric constant: {value}")
 
-    def serve_stdio(self, input_stream: Any = None, output_stream: Any = None) -> None:
-        """Read bounded JSON-RPC lines and write one response per request."""
-        source = input_stream or sys.stdin.buffer
-        sink = output_stream or sys.stdout.buffer
-        while True:
-            line = source.readline(MAX_MESSAGE_BYTES + 1)
-            if not line:
-                break
-            oversized = len(line) > MAX_MESSAGE_BYTES
-            while not line.endswith(b"\n") and len(line) > 0:
-                chunk = source.readline(MAX_MESSAGE_BYTES + 1)
-                if not chunk:
-                    break
-                if len(chunk) > MAX_MESSAGE_BYTES:
-                    oversized = True
-                line = chunk
-            response: dict[str, Any] | None
-            if oversized:
-                response = {
+    def _write_response(
+        self, response: dict[str, Any] | None, sink: Any, output_lock: threading.Lock
+    ) -> None:
+        if response is None:
+            return
+        try:
+            encoded = json.dumps(
+                response, allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+        except (TypeError, ValueError):
+            encoded = json.dumps(
+                {
                     "jsonrpc": "2.0",
                     "id": None,
-                    "error": {"code": -32700, "message": "Message exceeds 1 MiB limit."},
-                }
-            else:
-                try:
-                    request = json.loads(line, parse_constant=self._reject_nonfinite_json)
-                    response = self.handle(request)
-                except (json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError):
-                    response = {
-                        "jsonrpc": "2.0",
-                        "id": None,
-                        "error": {"code": -32700, "message": "Parse error."},
-                    }
-                except MCPProtocolError as exc:
-                    response = {
-                        "jsonrpc": "2.0",
-                        "id": None,
-                        "error": {"code": exc.code, "message": exc.message},
-                    }
-            if response is not None:
-                try:
-                    encoded = json.dumps(
-                        response, allow_nan=False, separators=(",", ":")
-                    ).encode("utf-8")
-                except (TypeError, ValueError):
-                    encoded = json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": None,
-                            "error": {"code": -32603, "message": "Response is not valid JSON."},
-                        },
-                        separators=(",", ":"),
-                    ).encode("utf-8")
-                if len(encoded) > MAX_RESPONSE_BYTES:
-                    encoded = json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": None,
-                            "error": {"code": -32603, "message": "Response exceeds 5 MiB limit."},
-                        },
-                        separators=(",", ":"),
-                    ).encode("utf-8")
+                    "error": {"code": -32603, "message": "Response is not valid JSON."},
+                },
+                separators=(",", ":"),
+            ).encode("utf-8")
+        if len(encoded) > MAX_RESPONSE_BYTES:
+            encoded = json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32603, "message": "Response exceeds 5 MiB limit."},
+                },
+                separators=(",", ":"),
+            ).encode("utf-8")
+        with output_lock:
+            try:
                 sink.write(encoded + b"\n")
                 sink.flush()
+            except BrokenPipeError:
+                return
+
+    def _handle_async_request(
+        self, request: dict[str, Any], sink: Any, output_lock: threading.Lock,
+        capacity: threading.BoundedSemaphore,
+    ) -> None:
+        try:
+            response = self.handle(request)
+            self._write_response(response, sink, output_lock)
+        except MCPProtocolError as exc:
+            self._write_response(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request.get("id"),
+                    "error": {"code": exc.code, "message": exc.message},
+                },
+                sink,
+                output_lock,
+            )
+        except Exception as exc:  # noqa: BLE001 - protocol boundary must not leak internals
+            self._write_response(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request.get("id"),
+                    "error": {"code": -32603, "message": f"Internal error: {type(exc).__name__}"},
+                },
+                sink,
+                output_lock,
+            )
+        finally:
+            capacity.release()
+
+    def serve_stdio(self, input_stream: Any = None, output_stream: Any = None) -> None:
+        """Read bounded JSON-RPC lines; dispatch tool calls concurrently for cancellation."""
+        source = input_stream or sys.stdin.buffer
+        sink = output_stream or sys.stdout.buffer
+        output_lock = threading.Lock()
+        capacity = threading.BoundedSemaphore(8)
+        executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="quanta-mcp")
+        try:
+            while True:
+                line = source.readline(MAX_MESSAGE_BYTES + 1)
+                if not line:
+                    break
+                oversized = len(line) > MAX_MESSAGE_BYTES
+                while not line.endswith(b"\n") and len(line) > 0:
+                    chunk = source.readline(MAX_MESSAGE_BYTES + 1)
+                    if not chunk:
+                        break
+                    if len(chunk) > MAX_MESSAGE_BYTES:
+                        oversized = True
+                    line = chunk
+                response: dict[str, Any] | None
+                if oversized:
+                    response = {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {"code": -32700, "message": "Message exceeds 1 MiB limit."},
+                    }
+                else:
+                    try:
+                        request = json.loads(line, parse_constant=self._reject_nonfinite_json)
+                        if (
+                            isinstance(request, dict)
+                            and request.get("method") == "tools/call"
+                            and "id" in request
+                        ):
+                            if not capacity.acquire(blocking=False):
+                                response = {
+                                    "jsonrpc": "2.0",
+                                    "id": request.get("id"),
+                                    "error": {"code": -32000, "message": "Too many concurrent MCP tool calls."},
+                                }
+                            else:
+                                executor.submit(
+                                    self._handle_async_request, request, sink, output_lock, capacity
+                                )
+                                response = None
+                        else:
+                            response = self.handle(request)
+                    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError):
+                        response = {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32700, "message": "Parse error."},
+                        }
+                    except MCPProtocolError as exc:
+                        response = {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": exc.code, "message": exc.message},
+                        }
+                self._write_response(response, sink, output_lock)
+        finally:
+            with self._cancel_lock:
+                for event in self._active_cancel_events.values():
+                    event.set()
+                for future in self._active_futures.values():
+                    future.cancel()
+            executor.shutdown(wait=True)
 
 
 
