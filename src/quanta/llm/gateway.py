@@ -197,6 +197,10 @@ class LLMGateway:
                         failures.append(f"{provider.name}: empty response")
                         self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                         break
+                    if len(content) > 1_000_000:
+                        failures.append(f"{provider.name}: response exceeds 1000000 character limit")
+                        self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                        break
                     return LLMResponse(content, provider.name, provider.model, attempts)
                 except httpx.HTTPStatusError as exc:
                     self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
