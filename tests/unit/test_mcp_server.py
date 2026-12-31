@@ -671,3 +671,51 @@ def test_mcp_agent_run_requires_configured_provider() -> None:
     assert result is not None
     assert result["result"]["isError"] is True
     assert "No configured LLM provider" in result["result"]["content"][0]["text"]
+
+
+def test_mcp_cancellation_stops_llm_failover_and_prevents_response_delivery() -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        started.set()
+        assert release.wait(timeout=3)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "cancelled output"}}]}
+        )
+
+    gateway = LLMGateway(
+        [ProviderConfig("test", "https://llm.example/v1", "model", "key")],
+        transport=httpx.MockTransport(handler),
+    )
+    instance = QuantaMCPServer(server().registry, llm_gateway=gateway)
+    instance.handle(request("initialize"))
+    result_holder: dict[str, Any] = {}
+
+    def call_tool() -> None:
+        result_holder["response"] = instance.handle(
+            request(
+                "tools/call",
+                {
+                    "name": "quanta.llm.chat",
+                    "arguments": {"messages": [{"role": "user", "content": "cancel me"}]},
+                },
+                request_id=99,
+            )
+        )
+
+    tool_thread = threading.Thread(target=call_tool)
+    tool_thread.start()
+    assert started.wait(timeout=3)
+    instance.handle(
+        {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": 99},
+        }
+    )
+    release.set()
+    tool_thread.join(timeout=3)
+    response = result_holder["response"]
+    assert response["result"]["isError"] is True
+    assert "cancelled by MCP client" in response["result"]["content"][0]["text"]
