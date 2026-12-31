@@ -166,8 +166,10 @@ class QuantaMCPServer:
         shots = arguments.get("shots", 4096)
         if isinstance(shots, bool) or not isinstance(shots, int) or not 1 <= shots <= 100000:
             raise MCPProtocolError(-32602, "shots must be an integer from 1 to 100000.")
+        if circuit.num_qubits > manifest.quantum_specs.qubit_count:
+            raise MCPProtocolError(-32602, "Circuit exceeds the selected QPU qubit capacity.")
         try:
-            compiled = self.compiler.compile(circuit, manifest.quantum_specs)
+            compiled = self.compiler.compile(circuit)
             qasm_source = qasm3.dumps(compiled)
         except ValueError as exc:
             raise MCPProtocolError(-32602, str(exc)) from exc
