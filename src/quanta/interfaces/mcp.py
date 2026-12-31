@@ -12,7 +12,7 @@ import os
 import sys
 import threading
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from typing import Any
 
 from pydantic import ValidationError
@@ -296,6 +296,8 @@ class QuantaMCPServer:
         except TimeoutError as exc:
             future.cancel()
             raise MCPProtocolError(-32001, "Quanta workload execution timed out.") from exc
+        except CancelledError as exc:
+            raise MCPProtocolError(-32001, "Quantum execution cancelled by MCP client.") from exc
         except Exception as exc:
             raise MCPProtocolError(-32000, f"Backend execution failed ({type(exc).__name__}).") from exc
         finally:
