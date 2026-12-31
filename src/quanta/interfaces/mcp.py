@@ -64,6 +64,18 @@ class QuantaMCPServer:
                 },
                 self._list_hardware,
             ),
+            "quanta.runtime.health": (
+                {
+                    "name": "quanta.runtime.health",
+                    "description": "Return runtime status and bounded live health probes for registered hardware.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": False,
+                    },
+                },
+                self._runtime_health,
+            ),
             "quanta.quantum.compile": (
                 {
                     "name": "quanta.quantum.compile",
@@ -104,6 +116,23 @@ class QuantaMCPServer:
                 self._execute_circuit,
             ),
         }
+
+    def _runtime_health(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Request bounded provider probes on the runtime's owning event loop."""
+        del arguments
+        if self.runtime is None or self.runtime_loop is None:
+            raise MCPProtocolError(-32000, "Live runtime health is not configured.")
+        future = asyncio.run_coroutine_threadsafe(
+            self.runtime.health_check(timeout_seconds=8.0, max_concurrency=8),
+            self.runtime_loop,
+        )
+        try:
+            return future.result(timeout=15)
+        except TimeoutError as exc:
+            future.cancel()
+            raise MCPProtocolError(-32001, "Runtime health check timed out.") from exc
+        except Exception as exc:
+            raise MCPProtocolError(-32000, f"Runtime health failed ({type(exc).__name__}).") from exc
 
     def _list_hardware(self, arguments: dict[str, Any]) -> dict[str, Any]:
         del arguments
@@ -258,6 +287,7 @@ class QuantaMCPServer:
                 raise MCPProtocolError(-32602, "Tool arguments must be an object.")
             allowed_by_tool = {
                 "quanta.hardware.list": set(),
+                "quanta.runtime.health": set(),
                 "quanta.quantum.compile": {"circuit", "backend_serial"},
                 "quanta.quantum.execute": {"circuit", "backend_serial", "shots"},
             }
