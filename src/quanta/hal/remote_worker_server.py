@@ -62,6 +62,7 @@ class RemoteWorkerServer:
         inventory: list[dict[str, Any]],
         executor: Callable[[str, dict[str, Any]], dict[str, Any]],
         health_provider: Callable[[str], dict[str, Any]] | None = None,
+        max_connections: int = 32,
     ) -> None:
         if not isinstance(auth_token, str) or not 24 <= len(auth_token) <= 4096 or any(
             character.isspace() or ord(character) < 33 for character in auth_token
@@ -70,6 +71,8 @@ class RemoteWorkerServer:
         self._validate_inventory(inventory)
         if not callable(executor) or (health_provider is not None and not callable(health_provider)):
             raise TypeError("executor and health_provider must be callable.")
+        if isinstance(max_connections, bool) or not isinstance(max_connections, int) or not 1 <= max_connections <= 128:
+            raise ValueError("max_connections must be an integer from 1 to 128.")
         self._token = auth_token
         self._inventory = copy.deepcopy(inventory)
         self._executor = executor
