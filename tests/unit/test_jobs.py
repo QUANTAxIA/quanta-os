@@ -110,3 +110,11 @@ async def test_job_manager_rejects_duplicate_job_ids() -> None:
     with pytest.raises(ValueError, match="already exists"):
         await manager.submit(qpu_manifest(), {"shots": 1}, job_id="same-id")
     await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_job_manager_rejects_empty_explicit_job_id() -> None:
+    manager = QuantaJobManager(FakeRuntime())
+    with pytest.raises(ValueError, match="job_id"):
+        await manager.submit(qpu_manifest(), {"shots": 1}, job_id="")
+    await manager.shutdown()
