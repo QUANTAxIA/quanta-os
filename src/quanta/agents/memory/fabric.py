@@ -40,9 +40,20 @@ class SkillCapsule(BaseModel):
 class QuantaMemoryFabric:
     """Coordinates Working, Episodic, Semantic Graph, and Procedural memory across agents."""
 
-    def __init__(self, qvm_serial: str, database_path: str | None = None) -> None:
+    def __init__(
+        self,
+        qvm_serial: str,
+        database_path: str | None = None,
+        encryption_key: bytes | str | None = None,
+    ) -> None:
         self.qvm_serial = qvm_serial
-        self._persistent_store = SQLiteMemoryStore(database_path) if database_path else None
+        self._persistent_store = (
+            SQLiteMemoryStore(database_path, encryption_key=encryption_key)
+            if database_path
+            else None
+        )
+        if encryption_key is not None and database_path is None:
+            raise ValueError("Memory encryption requires a persistent database_path.")
         self._working_buffers: dict[str, list[dict[str, Any]]] = {}
         self._episodic_ledger: list[EpisodicRecord] = []
         self._semantic_edges: list[tuple[str, str, str, dict[str, Any]]] = []
