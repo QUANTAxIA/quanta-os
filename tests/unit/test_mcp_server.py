@@ -785,6 +785,15 @@ def test_mcp_quantum_submit_and_job_status_are_persistent() -> None:
         result = status["result"]["structuredContent"]
         assert result["status"] == "SUCCEEDED"
         assert result["result"]["counts"] == {"0": 16, "1": 16}
+        cancelled = instance.handle(
+            request(
+                "tools/call",
+                {"name": "quanta.job.cancel", "arguments": {"job_id": "mcp-job-1"}},
+            )
+        )
+        assert cancelled is not None
+        assert cancelled["result"]["structuredContent"]["cancelled"] is False
+        assert cancelled["result"]["structuredContent"]["status"] == "SUCCEEDED"
     finally:
         asyncio.run_coroutine_threadsafe(manager.shutdown(), loop).result(timeout=3)
         asyncio.run_coroutine_threadsafe(runtime.stop(), loop).result(timeout=3)
