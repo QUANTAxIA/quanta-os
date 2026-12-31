@@ -94,12 +94,22 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
     async def execute_workload(
         self, manifest: QuantaDeviceManifest, payload: dict[str, Any]
     ) -> dict[str, Any]:
+        if not isinstance(payload, dict) or set(payload) - {"openqasm3", "shots"}:
+            raise ValueError("IBM workload payload supports only openqasm3 and shots.")
+        if (
+            manifest.internal_driver_id != self.driver_id
+            or manifest.device_class != DeviceClass.QPU
+            or not manifest.internal_endpoint_ref
+        ):
+            raise ValueError("IBM workload manifest is not bound to this QPU driver.")
         qasm_source = payload.get("openqasm3")
         if not isinstance(qasm_source, str) or not qasm_source.strip():
             raise ValueError("payload.openqasm3 must be a non-empty string")
+        if len(qasm_source.encode("utf-8")) > 1_000_000:
+            raise ValueError("payload.openqasm3 exceeds the 1 MB source limit.")
         shots_value = payload.get("shots", 4096)
-        if isinstance(shots_value, bool) or not isinstance(shots_value, int) or shots_value <= 0:
-            raise ValueError("payload.shots must be a positive integer")
+        if isinstance(shots_value, bool) or not isinstance(shots_value, int) or not 1 <= shots_value <= 100000:
+            raise ValueError("payload.shots must be an integer from 1 to 100000")
         shots = shots_value
 
         from qiskit import qasm3, transpile  # type: ignore[import-untyped]
