@@ -294,3 +294,10 @@ def test_non_chat_message_entries_rejected(message: object) -> None:
     gateway = LLMGateway([])
     with pytest.raises(TypeError, match="ChatMessage instances"):
         gateway.chat([message])  # type: ignore[list-item]
+
+
+@pytest.mark.parametrize("messages", [None, "hello", {}, 42])
+def test_non_list_message_container_rejected(messages: object) -> None:
+    gateway = LLMGateway([])
+    with pytest.raises(TypeError, match="must be a list"):
+        gateway.chat(messages)  # type: ignore[arg-type]
