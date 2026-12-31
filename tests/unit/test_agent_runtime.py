@@ -133,7 +133,7 @@ def test_agent_runtime_executes_registered_tool_and_returns_final_answer() -> No
                     {
                         "id": "call-list",
                         "type": "function",
-                        "function": {"name": "quanta.test.list", "arguments": "{}"},
+                        "function": {"name": "quanta_test_list", "arguments": "{}"},
                     }
                 ],
             }
@@ -149,7 +149,7 @@ def test_agent_runtime_executes_registered_tool_and_returns_final_answer() -> No
     )
     runner.register_tool(
         AgentTool(
-            name="quanta.test.list",
+            name="quanta_test_list",
             description="List test resources.",
             input_schema={
                 "type": "object",
@@ -162,7 +162,7 @@ def test_agent_runtime_executes_registered_tool_and_returns_final_answer() -> No
     )
     result = runner.run_task("count resources", task_id="tool-task")
     assert result.response == "There are three resources."
-    assert result.tools_used == ("quanta.test.list",)
+    assert result.tools_used == ("quanta_test_list",)
     assert result.tool_calls == 1
     assert runner.memory.has_episode("tool-task")
 
@@ -180,7 +180,7 @@ def test_agent_runtime_requires_explicit_approval_for_hardware_tool() -> None:
                         "id": "call-qpu",
                         "type": "function",
                         "function": {
-                            "name": "quanta.test.execute",
+                            "name": "quanta_test_execute",
                             "arguments": '{"shots":1}',
                         },
                     }
@@ -209,7 +209,7 @@ def test_agent_runtime_requires_explicit_approval_for_hardware_tool() -> None:
     )
     runner.register_tool(
         AgentTool(
-            name="quanta.test.execute",
+            name="quanta_test_execute",
             description="Submit a QPU workload.",
             input_schema={
                 "type": "object",
