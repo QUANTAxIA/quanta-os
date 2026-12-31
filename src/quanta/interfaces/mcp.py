@@ -22,6 +22,7 @@ from quanta.core.runtime import QuantaKernelRuntime
 from quanta.llm.gateway import ChatMessage, LLMGateway, LLMUnavailable
 
 MAX_MESSAGE_BYTES = 1_048_576
+MAX_RESPONSE_BYTES = 5_000_000
 MCP_PROTOCOL_VERSION = "2025-03-26"
 
 
