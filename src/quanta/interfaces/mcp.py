@@ -127,7 +127,12 @@ class QuantaMCPServer:
     def handle(self, request: Any) -> dict[str, Any] | None:
         """Handle one JSON-RPC message; notifications intentionally return no response."""
         if not isinstance(request, dict) or request.get("jsonrpc") != "2.0":
-            raise MCPProtocolError(-32600, "Invalid JSON-RPC request.")
+            request_id = request.get("id") if isinstance(request, dict) else None
+            return {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "error": {"code": -32600, "message": "Invalid JSON-RPC request."},
+            }
         method = request.get("method")
         if not isinstance(method, str):
             raise MCPProtocolError(-32600, "Request method must be a string.")
