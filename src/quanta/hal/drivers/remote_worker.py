@@ -30,14 +30,22 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
     driver_id = "qhal.driver.classical.remote_worker.v1"
 
     def __init__(self, worker_endpoints: list[dict[str, str]]) -> None:
+        if not isinstance(worker_endpoints, list):
+            raise TypeError("worker_endpoints must be a list of endpoint objects.")
         self._endpoints = [self._validate_endpoint(endpoint) for endpoint in worker_endpoints]
         self._worker_routes: dict[str, tuple[str, str, str]] = {}
 
     @staticmethod
     def _validate_endpoint(endpoint: dict[str, str]) -> dict[str, str]:
         """Reject malformed or insecure worker endpoints before sending bearer credentials."""
-        url = endpoint.get("url", "").strip()
-        token = endpoint.get("auth_token", "").strip()
+        if not isinstance(endpoint, dict):
+            raise TypeError("Remote worker endpoint must be an object.")
+        raw_url = endpoint.get("url", "")
+        raw_token = endpoint.get("auth_token", "")
+        if not isinstance(raw_url, str) or not isinstance(raw_token, str):
+            raise TypeError("Remote worker url and auth_token must be strings.")
+        url = raw_url.strip()
+        token = raw_token.strip()
         if not url or not token:
             raise ValueError("Remote worker endpoint requires url and auth_token.")
         parsed = urlsplit(url)
