@@ -22,6 +22,35 @@ MAX_REQUEST_BYTES = 1_000_000
 MAX_RESPONSE_BYTES = 5_000_000
 
 
+class _BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Threading HTTP server with a hard cap on concurrent handler threads."""
+
+    def __init__(
+        self, server_address: tuple[str, int], request_handler: type[BaseHTTPRequestHandler],
+        max_workers: int,
+    ) -> None:
+        self._request_slots = threading.BoundedSemaphore(max_workers)
+        super().__init__(server_address, request_handler)
+        self.daemon_threads = True
+        self.block_on_close = False
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self._request_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._request_slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._request_slots.release()
+
+
 class RemoteWorkerServer:
     """Small bearer-authenticated worker protocol server using the Python stdlib."""
 
@@ -146,7 +175,7 @@ class RemoteWorkerServer:
                     return
                 self._send_json(200, result)
 
-        self._httpd = ThreadingHTTPServer((host, port), Handler)
+        self._httpd = _BoundedThreadingHTTPServer((host, port), Handler, max_connections)
         self._thread: threading.Thread | None = None
         self._closed = False
         self._lifecycle_lock = threading.Lock()
