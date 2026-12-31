@@ -26,7 +26,7 @@ The IBM driver uses the ibm_quantum_platform channel and requires IBM_QUANTUM_TO
 
 RemoteComputeNodeDriver accepts endpoint objects with url, auth_token, optional region and cluster. HTTPS is required except loopback development. URL userinfo, query strings and fragments are rejected before bearer-token use. Inventory class, slot identifiers, metrics and generations are validated. Workload payloads must be finite JSON objects no larger than 1 MB. Idempotent inventory/health GETs retry transient failures once; execution POSTs are not retried to avoid duplicate jobs.
 
-The stdlib reference daemon implements inventory, execute and health routes, constant-time bearer-token comparison, strict inventory shape/slot validation, bounded JSON and pluggable callbacks. It binds no TLS itself; use a trusted HTTPS reverse proxy or private tunnel. It does not emulate hardware or bundle a GPU/TPU engine. Deploy behind trusted HTTPS or a private tunnel with a real executor.
+The stdlib reference daemon implements inventory, execute and health routes, constant-time bearer-token comparison, strict inventory shape/slot validation, bounded request/response JSON, non-finite value rejection, and pluggable callbacks. It binds no TLS itself; use a trusted HTTPS reverse proxy or private tunnel. It does not emulate hardware or bundle a GPU/TPU engine. Deploy behind trusted HTTPS or a private tunnel with a real executor.
 
 ## Deployment baseline
 
