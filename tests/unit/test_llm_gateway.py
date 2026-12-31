@@ -1,10 +1,13 @@
 """Tests for provider fallback and safe provider reporting."""
 
+import threading
+
 import httpx
 import pytest
 
 from quanta.llm.gateway import (
     ChatMessage,
+    LLMCancelled,
     LLMGateway,
     LLMResponse,
     LLMUnavailable,
@@ -389,3 +392,22 @@ def test_gateway_rejects_invalid_environment_timeout(monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("QUANTA_LLM_TIMEOUT_SECONDS", "fast")
     with pytest.raises(ValueError, match="QUANTA_LLM_TIMEOUT_SECONDS"):
         LLMGateway([])
+
+
+def test_gateway_observes_cancellation_before_provider_request() -> None:
+    called = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal called
+        called = True
+        return httpx.Response(200, json={"choices": [{"message": {"content": "should not run"}}]})
+
+    gateway = LLMGateway(
+        [ProviderConfig("test", "https://llm.example/v1", "model", "key")],
+        transport=httpx.MockTransport(handler),
+    )
+    cancellation = threading.Event()
+    cancellation.set()
+    with pytest.raises(LLMCancelled, match="cancelled"):
+        gateway.chat([ChatMessage("user", "hello")], cancellation_event=cancellation)
+    assert called is False
