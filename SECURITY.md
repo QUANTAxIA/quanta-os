@@ -12,6 +12,6 @@ Include the affected component and version/commit, impact, reproduction steps, a
 
 ## Scope
 
-Potentially sensitive areas include provider credential handling, remote worker authentication and URL validation, signed device manifests, agent identity verification, autonomous patch validation, and GitHub Actions permissions.
+Potentially sensitive areas include provider credential handling, remote worker authentication and URL validation, signed device manifests, agent identity verification, MCP stdio execution boundaries, provider credential handling, and GitHub Actions permissions.
 
 We will acknowledge reports as practical and assess remediation on a best-effort basis. No coordinated disclosure timeline is guaranteed for this pre-release project.
