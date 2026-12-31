@@ -182,7 +182,9 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                     ) from exc
 
                 try:
-                    inventory = self._inventory_devices(\n                        self._bounded_json_response(resp, max_bytes=2_000_000)\n                    )
+                    inventory = self._inventory_devices(
+                        self._bounded_json_response(resp, max_bytes=2_000_000)
+                    )
                 except (ValueError, TypeError) as exc:
                     raise QuantaHardwareUnreachableError(
                         device_serial="QVG-01-UNBOUND",
