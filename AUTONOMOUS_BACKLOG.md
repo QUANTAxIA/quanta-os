@@ -1,33 +1,41 @@
-# Quanta OS Autonomous Engineering Backlog
+# Quanta OS Engineering Backlog
 
-The autonomous engineer takes one high-value, testable task per run, prioritizes security/correctness, and continues through this queue. Add tasks as architecture and implementation mature. Completion requires implementation, tests, and all CI quality gates.
+This backlog is a manually maintained implementation and validation plan. Work is delivered as direct repository changes with CI checks and review; no scheduled autonomous patch or repair agent operates on this repository.
 
-## P0 — correctness and security
-- [x] Sign the complete canonical Quanta device manifest with HMAC; exclude mutable telemetry only; add tamper-detection tests for specs, status, device/driver identity, region, and endpoint metadata.
-- [x] Tighten IBM workload shot validation to reject booleans, fractional floats, malformed numeric strings, and non-positive values before provider connection; add boundary tests.
-- [x] Close QBus shutdown/publish race for producers blocked on a full queue; specify and test behavior for stop-before-start and repeated start/stop.
-- [x] Audit remote worker authentication, endpoint routing, request validation, timeout handling, and exception leakage; implement concrete gaps with regression tests.
-- [x] Audit registry serial allocation and concurrent registration for uniqueness and atomicity; add concurrency tests.
+## Completed foundation
 
-## P1 — runtime resilience
-- [x] Add one bounded LLM repair pass after quality-gate failure, rerun all gates, and commit only a fully green candidate. (Implementation and CI validated; an actual provider-driven repair cycle remains to be exercised.)
-- [x] Add kernel runtime coordinator for bus lifecycle, provider discovery, signed registry checks, HAL dispatch, and success/failure telemetry; test start/stop/restart/degraded paths.
-- [x] Add optional SQLite durability for episodic memory and peer-approved skill capsules, with duplicate episode protection and restart tests.
-- [x] Enforce HMAC Q-AIRM identity verification on secure directory registration and reject weak secrets/invalid serial indexes; add tamper tests.
-- [x] Validate federated sample counts, score range, and finite/non-empty parameter vectors before aggregation.
-- [x] Add structured health/status reporting for QBus, registry, hardware drivers, remote workers, and swarm directory with explicit unavailable/degraded states. (Runtime health includes bounded live probes, safe telemetry field summaries, and explicit timeout/error/no-device states.)
-- [ ] Add retry/cancellation policies to provider and remote execution paths. LLM gateway now retries bounded transient HTTP (408/425/429/5xx) and transport failures per provider before failover, with regression coverage. Runtime dispatch and health probes plus remote HTTP calls have bounded timeouts; idempotent worker inventory/health GETs retry transient failures once. Discovery and IBM health probes are now time-bounded and IBM jobs are cancelled even mid-submission. IBM retry policy remains open.
-- [x] Add strict LLM gateway configuration validation for provider URL schemes/userinfo/query/fragment, required provider fields, boolean flags, and integer retry bounds; regression tests cover malformed configurations. Provider credential diagnostics and device capability startup checks remain open.
-- [ ] Add lifecycle tests covering start, partial failure, cleanup, restart, and resource leaks across core runtime components. (SQLite memory reload/connection lifecycle covered; cancelled/hung startup is covered; full component-wide leak testing remains open.)
+- [x] Signed hardware manifests and concurrent-safe registration.
+- [x] IBM workload input validation and provider-driver boundaries.
+- [x] QBus lifecycle, bounded backpressure, and publish/shutdown race protection.
+- [x] Remote worker request validation, authentication, timeout bounds, and reference HTTP server.
+- [x] Kernel runtime lifecycle, discovery, signed dispatch, and bounded health checks.
+- [x] Signed agent identity, concurrent directory indexes, and federated input validation.
+- [x] Local SQLite persistence for episodic memory and peer-approved skill capsules.
+- [x] Provider-neutral LLM gateway with bounded retry/failover and sanitized errors.
+- [x] CLI diagnostics, package build, dependency audit, and CI quality gates.
+- [x] Portable quantum circuit IR with Qiskit lowering and qubit/basis/connectivity validation.
 
-## P2 — architecture and usability
-- [x] Add live CLI runtime health discovery/probing with deterministic exit codes, secret-safe output, and remote endpoint schema validation.
-- [x] Expand CLI into actionable inspect/health/registry/swarm/runtime diagnostics with deterministic exit codes and tests. (Provider config and live runtime health are available; bootstrap registry/swarm listings are explicitly marked non-live. A live swarm roster command remains a future refinement.)
-- [x] Add end-to-end integration tests for QBus → scheduler/registry → selected driver → result/error path using isolated test doubles, without representing mocks as real hardware.
-- [x] Add API and architecture docs for QVHR, Q-AIRM, federated engine, memory fabric, hardware abstraction, and security boundaries. (See `docs/architecture.md`; gaps and non-goals are explicit.)
-- [x] Add dependency/security scanning in CI with `pip-audit --skip-editable` after reproducible wheel and sdist build gates; provider dependency availability and audit findings remain external/CI constraints.
-- [ ] Review quantum IR/transpilation boundary and define executable interfaces plus explicit hardware/provider capability requirements before implementation.
+## Priority 1 — core product integration
 
-## P3 — expansion
-- [ ] Inspect project directives and phase plan; break the next unimplemented phase into small acceptance-tested backlog tasks and implement the first safe task autonomously.
-- [ ] Add a roadmap review task to identify missing core features, risks, test coverage gaps, and prioritized implementation tasks.
+- [ ] Add MCP protocol server and expose only explicit, validated Quanta runtime tools.
+- [ ] Connect compiler output to a runtime execution API with capability discovery and explicit backend selection.
+- [ ] Add backend-aware transpilation, routing, gate decomposition, and scheduling.
+- [ ] Add end-to-end integration tests for IR → compile → runtime → HAL → provider response using test doubles.
+- [ ] Add real-provider smoke tests that are opt-in and clearly separate from default CI.
+
+## Priority 2 — reliability and security
+
+- [ ] Add end-to-end lifecycle/resource leak tests across QBus, runtime, drivers, and SQLite memory.
+- [ ] Implement remote execution idempotency keys and documented cancellation semantics.
+- [ ] Add provider capability checks and consistent driver diagnostics.
+- [ ] Add distributed memory replication with conflict policy, authentication, and encryption.
+- [ ] Add authenticated federated participant enrollment, secure aggregation, and privacy accounting.
+
+## Priority 3 — usability and deployment
+
+- [ ] Add live agent roster and operational swarm status rather than bootstrap examples.
+- [ ] Provide a containerized reference deployment with secret management, TLS, health checks, and observability.
+- [ ] Publish stable API docs, versioning policy, and release automation.
+- [ ] Add performance benchmarks for QBus, registry concurrency, compiler lowering, and worker throughput.
+
+Items are complete only when code, tests, documentation, and applicable CI gates are updated. Hardware-specific claims require a successful provider run; mocked tests are not evidence of live quantum execution.
