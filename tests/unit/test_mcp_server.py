@@ -508,6 +508,24 @@ def test_statevector_rejects_large_and_mid_circuit_measurement() -> None:
     assert large["result"]["isError"] is True
     assert "20 qubits" in large["result"]["content"][0]["text"]
 
+    large_operations = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.quantum.simulate",
+                "arguments": {
+                    "circuit": {
+                        "num_qubits": 1,
+                        "operations": [{"gate": "x", "qubits": [0]}] * 2049,
+                    }
+                },
+            },
+        )
+    )
+    assert large_operations is not None
+    assert large_operations["result"]["isError"] is True
+    assert "2048 operations" in large_operations["result"]["content"][0]["text"]
+
     mid_measure = instance.handle(
         request(
             "tools/call",
