@@ -318,7 +318,7 @@ class QuantaMCPServer:
             if not line:
                 break
             oversized = len(line) > MAX_MESSAGE_BYTES
-            while not line.endswith(b"\\n") and len(line) > 0:
+            while not line.endswith(b"\n") and len(line) > 0:
                 chunk = source.readline(MAX_MESSAGE_BYTES + 1)
                 if not chunk:
                     break
