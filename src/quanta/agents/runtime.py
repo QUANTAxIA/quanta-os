@@ -120,6 +120,7 @@ class QuantaAgentRuntime:
             or any(
                 not isinstance(key, str)
                 or not isinstance(value, dict)
+                or not isinstance(value.get("type"), str)
                 or value.get("type") not in {"string", "integer", "number", "boolean", "object", "array"}
                 for key, value in tool.input_schema.get("properties", {}).items()
             )
