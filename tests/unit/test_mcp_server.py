@@ -815,7 +815,7 @@ def test_mcp_agent_can_call_registered_hardware_inventory_tool() -> None:
                     {
                         "id": "inventory-call",
                         "type": "function",
-                        "function": {"name": "quanta.hardware.list", "arguments": "{}"},
+                        "function": {"name": "quanta_hardware_list", "arguments": "{}"},
                     }
                 ],
             }
