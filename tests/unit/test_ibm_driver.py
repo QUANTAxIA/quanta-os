@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import threading
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
@@ -90,4 +91,40 @@ async def test_ibm_workload_cancels_remote_job_when_runtime_timeout_cancels(
             driver.execute_workload(manifest, {"openqasm3": "OPENQASM 3;", "shots": 7}),
             timeout=0.05,
         )
+    assert job.cancelled
+
+
+@pytest.mark.asyncio
+async def test_ibm_cancels_remote_job_if_cancelled_during_submission(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job = FakeJob()
+    release_submission = threading.Event()
+    qiskit = ModuleType("qiskit")
+    qiskit.qasm3 = SimpleNamespace(loads=lambda source: {"qasm": source})
+    qiskit.transpile = lambda circuit, **kwargs: circuit
+    runtime = ModuleType("qiskit_ibm_runtime")
+
+    def submit(circuits: list[Any], shots: int) -> FakeJob:
+        release_submission.wait(timeout=2)
+        return job
+
+    runtime.SamplerV2 = lambda mode: SimpleNamespace(run=submit)
+    monkeypatch.setitem(sys.modules, "qiskit", qiskit)
+    monkeypatch.setitem(sys.modules, "qiskit_ibm_runtime", runtime)
+    driver = IBMQuantumQPUDriver(token="test-token")
+    driver._service = FakeService()
+    manifest = QuantaDeviceManifest.model_construct(
+        serial_number="QPU-SC-TEST", qbus_uri="qbus://test", internal_endpoint_ref="backend-test"
+    )
+
+    task = asyncio.create_task(
+        driver.execute_workload(manifest, {"openqasm3": "OPENQASM 3;", "shots": 7})
+    )
+    await asyncio.sleep(0.02)
+    task.cancel()
+    release_submission.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
     assert job.cancelled
