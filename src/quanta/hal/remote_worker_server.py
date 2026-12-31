@@ -89,7 +89,7 @@ class RemoteWorkerServer:
                         return
                     try:
                         result = owner._health_provider(slot)
-                    except Exception:
+                    except Exception:  # noqa: BLE001 - shield provider exception details from HTTP clients
                         self._send_json(503, {"error": "health_unavailable"})
                         return
                     self._send_json(200, result)
@@ -126,7 +126,7 @@ class RemoteWorkerServer:
                     return
                 try:
                     result = owner._executor(str(slot), payload)
-                except Exception:
+                except Exception:  # noqa: BLE001 - shield executor exception details from HTTP clients
                     self._send_json(500, {"error": "execution_failed"})
                     return
                 if not isinstance(result, dict):
