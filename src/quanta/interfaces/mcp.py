@@ -300,6 +300,20 @@ class QuantaMCPServer:
             "counts": counts,
         }
 
+    async def _execute_runtime_workload(
+        self,
+        manifest: Any,
+        payload: dict[str, Any],
+        completion: threading.Event,
+    ) -> dict[str, Any]:
+        """Signal only after the kernel/HAL cancellation cleanup has unwound."""
+        try:
+            if self.runtime is None:
+                raise RuntimeError("Live runtime execution is not configured.")
+            return await self.runtime.execute_workload(manifest, payload)
+        finally:
+            completion.set()
+
     def _execute_circuit(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Compile and dispatch through the already-running kernel on its event loop."""
         if self.runtime is None or self.runtime_loop is None:
@@ -331,9 +345,10 @@ class QuantaMCPServer:
             qasm_source = qasm3.dumps(compiled)
         except ValueError as exc:
             raise MCPProtocolError(-32602, str(exc)) from exc
+        completion = threading.Event()
         future = asyncio.run_coroutine_threadsafe(
-            self.runtime.execute_workload(
-                manifest, {"openqasm3": qasm_source, "shots": shots}
+            self._execute_runtime_workload(
+                manifest, {"openqasm3": qasm_source, "shots": shots}, completion
             ),
             self.runtime_loop,
         )
@@ -348,8 +363,10 @@ class QuantaMCPServer:
             result = future.result(timeout=self.runtime.execution_timeout_seconds + 5)
         except TimeoutError as exc:
             future.cancel()
+            completion.wait(timeout=15)
             raise MCPProtocolError(-32001, "Quanta workload execution timed out.") from exc
         except CancelledError as exc:
+            completion.wait(timeout=15)
             raise MCPProtocolError(-32001, "Quantum execution cancelled by MCP client.") from exc
         except Exception as exc:
             raise MCPProtocolError(-32000, f"Backend execution failed ({type(exc).__name__}).") from exc
