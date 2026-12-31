@@ -36,7 +36,7 @@ The Docker image is multi-stage built and runs the MCP process as a non-root use
 
 - MCP stdio server exposes hardware inventory, bounded live runtime health probes, validated OpenQASM compilation, and explicit live QPU execution via the kernel runtime. MCP client integration, network transports, and distributed job persistence are not implemented.
 - Quantum IR is a validated circuit front end, not hardware-aware optimization, scheduling, routing or a provider-specific transpiler.
-- Memory persistence is local; distributed replication and encryption-at-rest are absent.
+- Memory persistence is local SQLite. Optional Fernet encryption protects serialized episode and skill payload bodies; index fields (episode/skill IDs, QBus URI, timestamps, guild) remain plaintext. The key is caller-supplied, and a key fingerprint in local config prevents accidental wrong-key/plaintext opens. Key rotation and distributed replication are not implemented.
 - Federated aggregation is not secure aggregation and does not provide differential privacy.
 - CLI bootstrap device/agent listings are examples, not live hardware or running agents.
 - CI tests software behavior against isolated doubles; passing tests do not prove physical QPU or remote-worker availability.
