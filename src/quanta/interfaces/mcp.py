@@ -23,6 +23,7 @@ from qiskit.transpiler import CouplingMap, TranspilerError  # type: ignore[impor
 from quanta.agents.memory.fabric import QuantaMemoryFabric
 from quanta.agents.runtime import QuantaAgentRuntime
 from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
+from quanta.core.jobs import QuantaJobManager
 from quanta.core.registry import QuantaHardwareRegistry
 from quanta.core.runtime import QuantaKernelRuntime
 from quanta.llm.gateway import ChatMessage, LLMCancelled, LLMGateway, LLMUnavailable
@@ -56,12 +57,14 @@ class QuantaMCPServer:
         runtime_loop: asyncio.AbstractEventLoop | None = None,
         llm_gateway: LLMGateway | None = None,
         agent_runtime: QuantaAgentRuntime | None = None,
+        job_manager: QuantaJobManager | None = None,
     ) -> None:
         self.registry = registry
         self.compiler = compiler or QuantumCircuitCompiler()
         self.runtime = runtime
         self.runtime_loop = runtime_loop
         self.llm_gateway = llm_gateway or LLMGateway()
+        self.job_manager = job_manager
         self.agent_runtime = agent_runtime or QuantaAgentRuntime(
             agent_serial="QVM-MCP-LOCAL",
             gateway=self.llm_gateway,
@@ -200,6 +203,50 @@ class QuantaMCPServer:
                     },
                 },
                 self._simulate_circuit,
+            ),
+            "quanta.quantum.submit": (
+                {
+                    "name": "quanta.quantum.submit",
+                    "description": "Submit a validated circuit to a registered QPU and return a persistent job ID without waiting for execution.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "circuit": {"type": "object", "description": "CircuitIR JSON."},
+                            "backend_serial": {"type": "string"},
+                            "shots": {"type": "integer", "minimum": 1, "maximum": 100000},
+                            "job_id": {"type": "string", "maxLength": 128},
+                        },
+                        "required": ["circuit", "backend_serial"],
+                        "additionalProperties": False,
+                    },
+                },
+                self._submit_quantum_job,
+            ),
+            "quanta.job.status": (
+                {
+                    "name": "quanta.job.status",
+                    "description": "Return persisted quantum job state, result, or sanitized error.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"job_id": {"type": "string", "minLength": 1, "maxLength": 128}},
+                        "required": ["job_id"],
+                        "additionalProperties": False,
+                    },
+                },
+                self._job_status,
+            ),
+            "quanta.job.cancel": (
+                {
+                    "name": "quanta.job.cancel",
+                    "description": "Cancel a running quantum job and wait for runtime/HAL cleanup.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"job_id": {"type": "string", "minLength": 1, "maxLength": 128}},
+                        "required": ["job_id"],
+                        "additionalProperties": False,
+                    },
+                },
+                self._job_cancel,
             ),
             "quanta.quantum.execute": (
                 {
@@ -443,6 +490,89 @@ class QuantaMCPServer:
         finally:
             completion.set()
 
+    def _submit_quantum_job(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Compile and queue a provider workload with durable job tracking."""
+        if self.job_manager is None or self.runtime_loop is None:
+            raise MCPProtocolError(-32002, "Persistent quantum job manager is not configured.")
+        try:
+            circuit = CircuitIR.model_validate(arguments["circuit"])
+        except (ValidationError, TypeError, KeyError) as exc:
+            raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        serial = arguments.get("backend_serial")
+        if not isinstance(serial, str) or not serial:
+            raise MCPProtocolError(-32602, "backend_serial must be a non-empty string.")
+        try:
+            manifest = self.registry.get_by_serial(serial)
+        except KeyError as exc:
+            raise MCPProtocolError(-32602, "Unknown registered backend serial.") from exc
+        if manifest.device_class.value != "QPU" or manifest.quantum_specs is None:
+            raise MCPProtocolError(-32602, "Selected backend is not a QPU.")
+        shots = arguments.get("shots", 4096)
+        if isinstance(shots, bool) or not isinstance(shots, int) or not 1 <= shots <= 100000:
+            raise MCPProtocolError(-32602, "shots must be an integer from 1 to 100000.")
+        try:
+            compiled = self.compiler.compile(circuit, manifest.quantum_specs)
+            qasm_source = qasm3.dumps(compiled)
+            job_future = asyncio.run_coroutine_threadsafe(
+                self.job_manager.submit(
+                    manifest,
+                    {"openqasm3": qasm_source, "shots": shots},
+                    job_id=arguments.get("job_id"),
+                ),
+                self.runtime_loop,
+            )
+            job = job_future.result(timeout=10)
+        except (ValueError, TypeError) as exc:
+            raise MCPProtocolError(-32602, str(exc)) from exc
+        except TimeoutError as exc:
+            raise MCPProtocolError(-32000, "Quantum job submission timed out.") from exc
+        return {
+            "job_id": job.job_id,
+            "status": job.status,
+            "device_serial": job.device_serial,
+            "created_at": job.created_at,
+        }
+
+    def _job_status(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        if self.job_manager is None or self.runtime_loop is None:
+            raise MCPProtocolError(-32002, "Persistent quantum job manager is not configured.")
+        job_id = arguments.get("job_id")
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise MCPProtocolError(-32602, "job_id must be a non-empty string.")
+        try:
+            job = asyncio.run_coroutine_threadsafe(
+                self.job_manager.status(job_id), self.runtime_loop
+            ).result(timeout=5)
+        except KeyError as exc:
+            raise MCPProtocolError(-32602, "Unknown quantum job ID.") from exc
+        return {
+            "job_id": job.job_id,
+            "device_serial": job.device_serial,
+            "status": job.status,
+            "created_at": job.created_at,
+            "updated_at": job.updated_at,
+            "result": job.result,
+            "error": job.error,
+        }
+
+    def _job_cancel(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        if self.job_manager is None or self.runtime_loop is None:
+            raise MCPProtocolError(-32002, "Persistent quantum job manager is not configured.")
+        job_id = arguments.get("job_id")
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise MCPProtocolError(-32602, "job_id must be a non-empty string.")
+        try:
+            job = asyncio.run_coroutine_threadsafe(
+                self.job_manager.cancel(job_id), self.runtime_loop
+            ).result(timeout=self.runtime.execution_timeout_seconds + 15)
+        except KeyError as exc:
+            raise MCPProtocolError(-32602, "Unknown quantum job ID.") from exc
+        return {
+            "job_id": job.job_id,
+            "status": job.status,
+            "cancelled": job.status == "CANCELLED",
+        }
+
     def _execute_circuit(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Compile and dispatch through the already-running kernel on its event loop."""
         if self.runtime is None or self.runtime_loop is None:
@@ -645,6 +775,9 @@ class QuantaMCPServer:
                 "quanta.quantum.compile": {"circuit", "backend_serial"},
                 "quanta.quantum.optimize": {"circuit", "backend_serial", "optimization_level"},
                 "quanta.quantum.simulate": {"circuit", "shots"},
+                "quanta.quantum.submit": {"circuit", "backend_serial", "shots", "job_id"},
+                "quanta.job.status": {"job_id"},
+                "quanta.job.cancel": {"job_id"},
                 "quanta.quantum.execute": {"circuit", "backend_serial", "shots"},
             }
             if set(arguments) - allowed_by_tool[name]:
@@ -804,6 +937,7 @@ def main() -> None:
     """Discover configured providers, then serve MCP over stdio."""
     from quanta.agents.memory.fabric import QuantaMemoryFabric
     from quanta.agents.runtime import QuantaAgentRuntime
+    from quanta.core.jobs import QuantaJobManager
     from quanta.core.runtime import QuantaKernelRuntime
     from quanta.hal.base import QuantaHardwareDriver
     from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
@@ -835,6 +969,9 @@ def main() -> None:
         drivers.append(RemoteComputeNodeDriver(endpoints))
 
     runtime = QuantaKernelRuntime(registry=registry, drivers=drivers)
+    job_manager = QuantaJobManager(
+        runtime, database_path=os.getenv("QUANTA_JOB_DB") or None
+    )
     agent_serial = os.getenv("QUANTA_AGENT_SERIAL") or "QVM-MCP"
     memory = QuantaMemoryFabric(
         qvm_serial=agent_serial,
