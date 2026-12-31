@@ -268,6 +268,38 @@ class QuantaMCPServer:
             ),
         }
 
+        agent_tool_names = {
+            "quanta.hardware.list",
+            "quanta.runtime.health",
+            "quanta.quantum.compile",
+            "quanta.quantum.optimize",
+            "quanta.quantum.simulate",
+            "quanta.quantum.execute",
+            "quanta.quantum.submit",
+            "quanta.job.status",
+            "quanta.job.cancel",
+        }
+        for tool_name, (definition, handler) in self._tools.items():
+            if tool_name not in agent_tool_names:
+                continue
+            if tool_name in {"quanta.runtime.health", "quanta.quantum.execute"} and self.runtime is None:
+                continue
+            if tool_name in {"quanta.quantum.submit", "quanta.job.status", "quanta.job.cancel"} and self.job_manager is None:
+                continue
+            self.agent_runtime.register_tool(
+                AgentTool(
+                    name=tool_name,
+                    description=definition["description"],
+                    input_schema=definition["inputSchema"],
+                    handler=handler,
+                    requires_hardware_approval=tool_name in {
+                        "quanta.quantum.execute",
+                        "quanta.quantum.submit",
+                        "quanta.job.cancel",
+                    },
+                )
+            )
+
     def _agent_run(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Run an agent task and record a completed episode into its configured memory."""
         try:
