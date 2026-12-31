@@ -564,7 +564,7 @@ class QuantaMCPServer:
         try:
             job = asyncio.run_coroutine_threadsafe(
                 self.job_manager.cancel(job_id), self.runtime_loop
-            ).result(timeout=self.runtime.execution_timeout_seconds + 15)
+            ).result(timeout=(self.runtime.execution_timeout_seconds if self.runtime is not None else 120) + 15)
         except KeyError as exc:
             raise MCPProtocolError(-32602, "Unknown quantum job ID.") from exc
         return {
