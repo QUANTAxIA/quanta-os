@@ -123,6 +123,14 @@ class SQLiteMemoryStore:
             except sqlite3.IntegrityError as exc:
                 raise ValueError(f"Episode ID already exists: {record.episode_id}") from exc
 
+    def has_episode(self, episode_id: str) -> bool:
+        """Check the durable episode key without loading its payload."""
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM episodes WHERE episode_id = ?", (episode_id,)
+            ).fetchone()
+        return row is not None
+
     def query_episodes(
         self, qbus_uri: str | None = None, limit: int = 20
     ) -> list[EpisodicRecord]:
