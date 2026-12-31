@@ -22,6 +22,9 @@ from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
         {"openqasm3": "OPENQASM 3.0;", "shots": "100"},
         {"openqasm3": "OPENQASM 3.0;", "shots": "1.5"},
         {"openqasm3": "OPENQASM 3.0;", "shots": "many"},
+        {"openqasm3": "OPENQASM 3.0;", "shots": 100001},
+        {"openqasm3": "OPENQASM 3.0;", "extra": "not-allowed"},
+        {"openqasm3": "x" * 1_000_001},
     ],
 )
 async def test_invalid_workload_rejected_before_provider_connection(
