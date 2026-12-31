@@ -96,12 +96,6 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
     ) -> dict[str, Any]:
         if not isinstance(payload, dict) or set(payload) - {"openqasm3", "shots"}:
             raise ValueError("IBM workload payload supports only openqasm3 and shots.")
-        if (
-            manifest.internal_driver_id != self.driver_id
-            or manifest.device_class != DeviceClass.QPU
-            or not manifest.internal_endpoint_ref
-        ):
-            raise ValueError("IBM workload manifest is not bound to this QPU driver.")
         qasm_source = payload.get("openqasm3")
         if not isinstance(qasm_source, str) or not qasm_source.strip():
             raise ValueError("payload.openqasm3 must be a non-empty string")
@@ -111,6 +105,12 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
         if isinstance(shots_value, bool) or not isinstance(shots_value, int) or not 1 <= shots_value <= 100000:
             raise ValueError("payload.shots must be an integer from 1 to 100000")
         shots = shots_value
+        if (
+            manifest.internal_driver_id != self.driver_id
+            or manifest.device_class != DeviceClass.QPU
+            or not manifest.internal_endpoint_ref
+        ):
+            raise ValueError("IBM workload manifest is not bound to this QPU driver.")
 
         from qiskit import qasm3, transpile  # type: ignore[import-untyped]
         from qiskit_ibm_runtime import SamplerV2
