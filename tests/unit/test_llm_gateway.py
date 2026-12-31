@@ -441,7 +441,7 @@ def test_gateway_parses_openai_compatible_function_call_response() -> None:
     tool_definition = {
         "type": "function",
         "function": {
-            "name": "quanta.safe",
+            "name": "quanta_safe",
             "description": "A safe test tool.",
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
@@ -462,7 +462,7 @@ def test_gateway_parses_openai_compatible_function_call_response() -> None:
                                 {
                                     "id": "call-safe",
                                     "type": "function",
-                                    "function": {"name": "quanta.safe", "arguments": "{}"},
+                                    "function": {"name": "quanta_safe", "arguments": "{}"},
                                 }
                             ],
                         }
@@ -479,5 +479,5 @@ def test_gateway_parses_openai_compatible_function_call_response() -> None:
     assert response.content == ""
     assert len(response.tool_calls) == 1
     assert response.tool_calls[0].call_id == "call-safe"
-    assert response.tool_calls[0].name == "quanta.safe"
+    assert response.tool_calls[0].name == "quanta_safe"
     assert response.tool_calls[0].arguments == {}
