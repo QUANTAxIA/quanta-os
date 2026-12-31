@@ -510,6 +510,9 @@ class QuantaMCPServer:
         shots = arguments.get("shots", 4096)
         if isinstance(shots, bool) or not isinstance(shots, int) or not 1 <= shots <= 100000:
             raise MCPProtocolError(-32602, "shots must be an integer from 1 to 100000.")
+        cancellation_event = getattr(self._request_context, "cancel_event", None)
+        if cancellation_event is not None and cancellation_event.is_set():
+            raise MCPProtocolError(-32001, "Quantum job submission cancelled before enqueue.")
         try:
             compiled = self.compiler.compile(circuit, manifest.quantum_specs)
             qasm_source = qasm3.dumps(compiled)
@@ -522,6 +525,11 @@ class QuantaMCPServer:
                 self.runtime_loop,
             )
             job = job_future.result(timeout=10)
+            if cancellation_event is not None and cancellation_event.is_set():
+                asyncio.run_coroutine_threadsafe(
+                    self.job_manager.cancel(job.job_id), self.runtime_loop
+                ).result(timeout=15)
+                raise MCPProtocolError(-32001, "Quantum job submission cancelled by MCP client.")
         except (ValueError, TypeError) as exc:
             raise MCPProtocolError(-32602, str(exc)) from exc
         except TimeoutError as exc:
