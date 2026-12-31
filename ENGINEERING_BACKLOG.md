@@ -1,0 +1,41 @@
+# Quanta OS Engineering Backlog
+
+This backlog is a manually maintained implementation and validation plan. Work is delivered as direct repository changes with CI checks and review; no scheduled autonomous patch or repair agent operates on this repository.
+
+## Completed foundation
+
+- [x] Signed hardware manifests and concurrent-safe registration.
+- [x] IBM workload input validation and provider-driver boundaries.
+- [x] QBus lifecycle, bounded backpressure, and publish/shutdown race protection.
+- [x] Remote worker request validation, authentication, timeout bounds, and reference HTTP server.
+- [x] Kernel runtime lifecycle, discovery, signed dispatch, and bounded health checks.
+- [x] Signed agent identity, concurrent directory indexes, and federated input validation.
+- [x] Local SQLite persistence for episodic memory and peer-approved skill capsules.
+- [x] Provider-neutral LLM gateway with bounded retry/failover and sanitized errors.
+- [x] CLI diagnostics, package build, dependency audit, and CI quality gates.
+- [x] Portable quantum circuit IR with Qiskit lowering and qubit/basis/connectivity validation.
+
+## Priority 1 — core product integration
+
+- [x] Add MCP stdio protocol server exposing safe hardware inventory and validated circuit compilation tools. (Client integration, network transports, and workload-execution tools remain open.)
+- [ ] Connect compiler output to a runtime execution API with capability discovery and explicit backend selection.
+- [ ] Add backend-aware transpilation, routing, gate decomposition, and scheduling.
+- [ ] Add end-to-end integration tests for IR → compile → runtime → HAL → provider response using test doubles.
+- [ ] Add real-provider smoke tests that are opt-in and clearly separate from default CI.
+
+## Priority 2 — reliability and security
+
+- [ ] Add end-to-end lifecycle/resource leak tests across QBus, runtime, drivers, and SQLite memory.
+- [ ] Implement remote execution idempotency keys and documented cancellation semantics.
+- [ ] Add provider capability checks and consistent driver diagnostics.
+- [ ] Add distributed memory replication with conflict policy, authentication, and encryption.
+- [ ] Add authenticated federated participant enrollment, secure aggregation, and privacy accounting.
+
+## Priority 3 — usability and deployment
+
+- [ ] Add live agent roster and operational swarm status rather than bootstrap examples.
+- [ ] Provide a containerized reference deployment with secret management, TLS, health checks, and observability.
+- [ ] Publish stable API docs, versioning policy, and release automation.
+- [ ] Add performance benchmarks for QBus, registry concurrency, compiler lowering, and worker throughput.
+
+Items are complete only when code, tests, documentation, and applicable CI gates are updated. Hardware-specific claims require a successful provider run; mocked tests are not evidence of live quantum execution.
