@@ -25,7 +25,7 @@ from quanta.agents.runtime import QuantaAgentRuntime
 from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
 from quanta.core.registry import QuantaHardwareRegistry
 from quanta.core.runtime import QuantaKernelRuntime
-from quanta.llm.gateway import ChatMessage, LLMGateway, LLMUnavailable
+from quanta.llm.gateway import ChatMessage, LLMCancelled, LLMGateway, LLMUnavailable
 
 MAX_MESSAGE_BYTES = 1_048_576
 MAX_RESPONSE_BYTES = 5_000_000
@@ -229,7 +229,10 @@ class QuantaMCPServer:
                 include_memory=arguments.get("include_memory", True),
                 temperature=arguments.get("temperature", 0.2),
                 max_tokens=arguments.get("max_tokens", 4096),
+                cancellation_event=getattr(self._request_context, "cancel_event", None),
             )
+        except LLMCancelled as exc:
+            raise MCPProtocolError(-32001, "Agent task cancelled by MCP client.") from exc
         except ValueError as exc:
             raise MCPProtocolError(-32602, str(exc)) from exc
         except LLMUnavailable as exc:
@@ -263,8 +266,13 @@ class QuantaMCPServer:
         max_tokens = arguments.get("max_tokens", 4096)
         try:
             response = self.llm_gateway.chat(
-                messages, temperature=temperature, max_tokens=max_tokens
+                messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                cancellation_event=getattr(self._request_context, "cancel_event", None),
             )
+        except LLMCancelled as exc:
+            raise MCPProtocolError(-32001, "LLM chat cancelled by MCP client.") from exc
         except LLMUnavailable as exc:
             raise MCPProtocolError(-32000, "No configured LLM provider could complete the request.") from exc
         except (TypeError, ValueError) as exc:
