@@ -22,7 +22,7 @@ class FakeJob:
         return "DONE" if self.complete else "RUNNING"
 
     def result(self) -> list[Any]:
-        return [SimpleNamespace(data=SimpleNamespace(meas=SimpleNamespace(get_counts=lambda: {"00": 7})))]
+        return [SimpleNamespace(join_data=lambda: SimpleNamespace(get_counts=lambda: {"00": 7}))]
 
     def job_id(self) -> str:
         return "fake-job-123"
