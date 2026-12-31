@@ -20,6 +20,12 @@ def server() -> QuantaMCPServer:
 
 
 def request(method: str, params: dict | None = None, request_id: int = 1) -> dict:
+    if params is None and method == "initialize":
+        params = {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "quanta-tests", "version": "0.1.0"},
+        }
     return {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}}
 
 
@@ -237,3 +243,33 @@ def test_stdio_caps_oversized_json_response() -> None:
     reply = json.loads(output.getvalue())
     assert reply["error"]["code"] == -32603
     assert "5 MiB limit" in reply["error"]["message"]
+
+
+def test_mcp_initialize_rejects_missing_client_metadata() -> None:
+    instance = server()
+    result = instance.handle(request("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}}))
+    assert result is not None
+    assert result["error"]["code"] == -32602
+    assert instance._initialized is False
+
+
+def test_mcp_tools_list_requires_initialize() -> None:
+    result = server().handle(request("tools/list"))
+    assert result is not None
+    assert result["error"]["code"] == -32002
+
+
+def test_mcp_initialize_negotiates_supported_older_protocol() -> None:
+    instance = server()
+    result = instance.handle(
+        request(
+            "initialize",
+            {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "older-client", "version": "1.0"},
+            },
+        )
+    )
+    assert result is not None
+    assert result["result"]["protocolVersion"] == "2024-11-05"
