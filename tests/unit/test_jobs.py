@@ -150,3 +150,17 @@ def test_job_store_rejects_invalid_state_transitions_and_result_shapes() -> None
     with pytest.raises(ValueError, match="Only successful"):
         store.update("job-state", "SUCCEEDED", result={"again": True}, error="mixed outcome")
     store.close()
+
+
+@pytest.mark.asyncio
+async def test_job_manager_cancels_before_execution_task_starts() -> None:
+    manager = QuantaJobManager(FakeRuntime())
+    await manager.submit(
+        qpu_manifest(),
+        {"openqasm3": "OPENQASM 3;", "shots": 1},
+        job_id="cancel-before-start",
+    )
+    cancelled = await manager.cancel("cancel-before-start")
+    assert cancelled.status == "CANCELLED"
+    assert cancelled.error == "Job cancelled before execution began."
+    await manager.shutdown()
