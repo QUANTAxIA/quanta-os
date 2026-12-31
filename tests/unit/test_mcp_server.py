@@ -846,3 +846,31 @@ def test_mcp_agent_can_call_registered_hardware_inventory_tool() -> None:
     assert output["response"] == "No registered hardware is available."
     assert output["tools_used"] == ["quanta.hardware.list"]
     assert output["tool_calls"] == 1
+
+
+def test_mcp_agent_tool_rejects_missing_required_prompt_schema_field() -> None:
+    instance = server()
+    instance.handle(request("initialize"))
+    response = instance.handle(
+        request("tools/call", {"name": "quanta.agent.run", "arguments": {}})
+    )
+    assert response is not None
+    assert response["error"]["code"] == -32602
+    assert "required" in response["error"]["message"]
+
+
+def test_mcp_agent_tool_rejects_boolean_for_integer_token_limit() -> None:
+    instance = server()
+    instance.handle(request("initialize"))
+    response = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.agent.run",
+                "arguments": {"prompt": "test", "max_tokens": True},
+            },
+        )
+    )
+    assert response is not None
+    assert response["error"]["code"] == -32602
+    assert "integer" in response["error"]["message"]
