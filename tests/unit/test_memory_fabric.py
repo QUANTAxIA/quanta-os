@@ -183,3 +183,20 @@ def test_memory_key_rotation_requires_persistent_database() -> None:
     memory = QuantaMemoryFabric(qvm_serial="QVM-TEST")
     with pytest.raises(ValueError, match="persistent SQLite"):
         memory.rotate_encryption_key(Fernet.generate_key(), Fernet.generate_key())
+
+
+def test_rotating_plaintext_memory_to_fernet_removes_old_plaintext_pages(tmp_path) -> None:
+    database = tmp_path / "plaintext-to-encrypted.db"
+    memory = QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(database))
+    record = episode(502)
+    record.task_summary = "plaintext-page-secret"
+    memory.record_episode(record)
+    assert b"plaintext-page-secret" in database.read_bytes()
+
+    key = Fernet.generate_key()
+    memory.rotate_encryption_key(None, key)
+    assert b"plaintext-page-secret" not in database.read_bytes()
+    restored = QuantaMemoryFabric(
+        qvm_serial="QVM-TEST", database_path=str(database), encryption_key=key
+    )
+    assert restored.query_episodes()[0].task_summary == "plaintext-page-secret"
