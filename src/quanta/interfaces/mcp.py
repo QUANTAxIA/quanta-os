@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-import threading
 import os
 import sys
+import threading
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
@@ -296,7 +296,7 @@ class QuantaMCPServer:
         except TimeoutError as exc:
             future.cancel()
             raise MCPProtocolError(-32001, "Quanta workload execution timed out.") from exc
-        except Exception as exc:  # noqa: BLE001 - expose type only at protocol boundary
+        except Exception as exc:
             raise MCPProtocolError(-32000, f"Backend execution failed ({type(exc).__name__}).") from exc
         finally:
             if request_key is not None:
