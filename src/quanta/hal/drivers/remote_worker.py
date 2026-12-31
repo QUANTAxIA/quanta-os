@@ -252,7 +252,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                 },
             )
             resp.raise_for_status()
-            result = resp.json()
+            result = self._bounded_json_response(resp, max_bytes=5_000_000)
             if not isinstance(result, dict):
                 raise TypeError("Remote worker execution response must be a JSON object.")
             return result
@@ -272,7 +272,7 @@ class RemoteComputeNodeDriver(QuantaHardwareDriver):
                 f"{url}/v1/hardware/health/{slot_id}",
                 headers={"Authorization": f"Bearer {token}"},
             )
-            result = resp.json()
+            result = self._bounded_json_response(resp, max_bytes=2_000_000)
             if not isinstance(result, dict):
                 raise TypeError("Remote worker health response must be a JSON object.")
             return result
