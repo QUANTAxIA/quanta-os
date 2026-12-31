@@ -164,13 +164,27 @@ def test_sqlite_memory_key_rotation_preserves_payloads_and_rejects_old_key(tmp_p
     record = episode(501)
     record.task_summary = "rotation-secret-task"
     memory.record_episode(record)
+    memory.commit_skill_capsule(
+        SkillCapsule(
+            skill_id="rotation-skill",
+            author_agent_serial="agent-1",
+            guild="QOPS",
+            name="rotation-skill-name",
+            trigger_pattern="rotation-trigger",
+            executable_procedure="rotation-procedure-secret",
+            verified_fidelity_gain=0.2,
+            peer_approvals=2,
+        )
+    )
     assert b"rotation-secret-task" not in database.read_bytes()
+    assert b"rotation-procedure-secret" not in database.read_bytes()
 
     memory.rotate_encryption_key(old_key, new_key)
     restored = QuantaMemoryFabric(
         qvm_serial="QVM-TEST", database_path=str(database), encryption_key=new_key
     )
     assert restored.query_episodes()[0].task_summary == "rotation-secret-task"
+    assert restored.list_skills()[0].executable_procedure == "rotation-procedure-secret"
     with pytest.raises(ValueError, match="key does not match"):
         QuantaMemoryFabric(
             qvm_serial="QVM-TEST", database_path=str(database), encryption_key=old_key
