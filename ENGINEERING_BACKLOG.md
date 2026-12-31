@@ -7,7 +7,7 @@ This backlog is a manually maintained implementation and validation plan. Work i
 - [x] Signed hardware manifests and concurrent-safe registration.
 - [x] IBM workload input validation, 1 MiB circuit payload and 100,000-shot caps, and provider-driver manifest binding.
 - [x] QBus lifecycle, bounded backpressure, and publish/shutdown race protection.
-- [x] Remote worker request validation, authentication, timeout bounds, and reference HTTP server.
+- [x] Remote worker request validation, authentication, timeout bounds, strict daemon inventory validation, and hardened reference HTTP server lifecycle.
 - [x] Kernel runtime lifecycle, discovery, signed dispatch, and bounded health checks.
 - [x] Signed agent identity, concurrent directory indexes, and federated input validation.
 - [x] Local SQLite persistence for episodic memory and peer-approved skill capsules, with optional Fernet payload encryption, key-mode checks, and owner-only database permissions.
