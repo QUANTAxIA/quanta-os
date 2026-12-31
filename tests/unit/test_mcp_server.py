@@ -6,10 +6,13 @@ import json
 import threading
 from typing import Any
 
+import httpx
+
 from quanta.core.registry import DeviceClass, QuantaHardwareRegistry, QuantumSpecs
 from quanta.core.runtime import QuantaKernelRuntime
 from quanta.hal.base import QuantaHardwareDriver
 from quanta.interfaces.mcp import QuantaMCPServer
+from quanta.llm.gateway import LLMGateway, ProviderConfig
 
 
 def server() -> QuantaMCPServer:
@@ -28,6 +31,7 @@ def test_initialize_and_tools_list() -> None:
     tools = instance.handle(request("tools/list"))
     assert tools is not None
     assert {tool["name"] for tool in tools["result"]["tools"]} == {
+        "quanta.llm.chat",
         "quanta.hardware.list",
         "quanta.runtime.health",
         "quanta.quantum.compile",
@@ -170,3 +174,52 @@ def test_stdio_rejects_nonstandard_nonfinite_json() -> None:
     instance.serve_stdio(io.BytesIO(b'{"jsonrpc":"2.0","id":1,"method":"ping","params":{"n":NaN}}\n'), output)
     reply = json.loads(output.getvalue())
     assert reply["error"]["code"] == -32700
+
+
+def test_mcp_llm_chat_uses_configured_gateway_without_live_provider() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "model response"}}]},
+        )
+
+    gateway = LLMGateway(
+        [ProviderConfig("test-provider", "https://llm.example/v1", "test-model", "test-key")],
+        transport=httpx.MockTransport(handler),
+    )
+    instance = QuantaMCPServer(server().registry, llm_gateway=gateway)
+    instance.handle(request("initialize"))
+    result = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.llm.chat",
+                "arguments": {"messages": [{"role": "user", "content": "hello"}]},
+            },
+        )
+    )
+    assert result is not None
+    output = result["result"]["structuredContent"]
+    assert output == {
+        "content": "model response",
+        "provider": "test-provider",
+        "model": "test-model",
+        "attempts": 1,
+    }
+
+
+def test_mcp_llm_chat_reports_missing_provider_without_secrets() -> None:
+    instance = QuantaMCPServer(server().registry, llm_gateway=LLMGateway([]))
+    instance.handle(request("initialize"))
+    result = instance.handle(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.llm.chat",
+                "arguments": {"messages": [{"role": "user", "content": "hello"}]},
+            },
+        )
+    )
+    assert result is not None
+    assert result["result"]["isError"] is True
+    assert "No configured LLM provider" in result["result"]["content"][0]["text"]
