@@ -134,50 +134,51 @@ class SQLiteMemoryStore:
         old_fingerprint = hashlib.sha256(old_bytes).hexdigest() if old_bytes is not None else "plaintext"
         new_fingerprint = hashlib.sha256(new_bytes).hexdigest() if new_bytes is not None else "plaintext"
 
-        with self._connect() as connection:
-            current = connection.execute(
-                "SELECT config_value FROM store_config WHERE config_key = 'payload_encryption'"
-            ).fetchone()
-            if current is None or current["config_value"] != old_fingerprint:
-                raise ValueError("Current memory encryption key does not match rotation source.")
-            episode_rows = connection.execute(
-                "SELECT episode_id, record_json FROM episodes"
-            ).fetchall()
-            skill_rows = connection.execute(
-                "SELECT skill_id, capsule_json FROM skills"
-            ).fetchall()
+        with self._lock:
+            with self._connection() as connection:
+                current = connection.execute(
+                    "SELECT config_value FROM store_config WHERE config_key = 'payload_encryption'"
+                ).fetchone()
+                if current is None or current["config_value"] != old_fingerprint:
+                    raise ValueError("Current memory encryption key does not match rotation source.")
+                episode_rows = connection.execute(
+                    "SELECT episode_id, record_json FROM episodes"
+                ).fetchall()
+                skill_rows = connection.execute(
+                    "SELECT skill_id, capsule_json FROM skills"
+                ).fetchall()
 
-            def transform(payload: str) -> str:
-                decoded = (
-                    old_cipher.decrypt(payload.encode("ascii")).decode("utf-8")
-                    if old_cipher is not None
-                    else payload
-                )
-                return (
-                    new_cipher.encrypt(decoded.encode("utf-8")).decode("ascii")
-                    if new_cipher is not None
-                    else decoded
-                )
+                def transform(payload: str) -> str:
+                    decoded = (
+                        old_cipher.decrypt(payload.encode("ascii")).decode("utf-8")
+                        if old_cipher is not None
+                        else payload
+                    )
+                    return (
+                        new_cipher.encrypt(decoded.encode("utf-8")).decode("ascii")
+                        if new_cipher is not None
+                        else decoded
+                    )
 
-            for row in episode_rows:
+                for row in episode_rows:
+                    connection.execute(
+                        "UPDATE episodes SET record_json = ? WHERE episode_id = ?",
+                        (transform(row["record_json"]), row["episode_id"]),
+                    )
+                for row in skill_rows:
+                    connection.execute(
+                        "UPDATE skills SET capsule_json = ? WHERE skill_id = ?",
+                        (transform(row["capsule_json"]), row["skill_id"]),
+                    )
                 connection.execute(
-                    "UPDATE episodes SET record_json = ? WHERE episode_id = ?",
-                    (transform(row["record_json"]), row["episode_id"]),
+                    "UPDATE store_config SET config_value = ? WHERE config_key = 'payload_encryption'",
+                    (new_fingerprint,),
                 )
-            for row in skill_rows:
-                connection.execute(
-                    "UPDATE skills SET capsule_json = ? WHERE skill_id = ?",
-                    (transform(row["capsule_json"]), row["skill_id"]),
-                )
-            connection.execute(
-                "UPDATE store_config SET config_value = ? WHERE config_key = 'payload_encryption'",
-                (new_fingerprint,),
-            )
-        self._cipher = new_cipher
-        # Rewrite free pages so plaintext payload remnants are not left behind after encryption.
-        with self._connection() as connection:
-            connection.execute("PRAGMA secure_delete = ON")
-            connection.execute("VACUUM")
+            self._cipher = new_cipher
+            # Rewrite free pages so plaintext payload remnants are not left behind after encryption.
+            with self._connection() as connection:
+                connection.execute("PRAGMA secure_delete = ON")
+                connection.execute("VACUUM")
 
     def has_episode(self, episode_id: str) -> bool:
         """Check the durable episode key without loading its payload."""
