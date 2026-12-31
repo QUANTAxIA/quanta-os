@@ -11,19 +11,25 @@
 - **Agent services** — HMAC-verifiable identity manifests, guild directory with concurrent-safe updates, federated coordination, and multi-tier memory fabric with optional local SQLite persistence for episodic records and peer-approved skills.
 - **Swarm kernel** — coordination primitives for multi-agent execution.
 - **LLM gateway** — vendor-neutral free-first provider routing, failover, and local Ollama support.
-- **MCP gateway** — integration boundary for Model Context Protocol tools and plugins.
-- **Quantum IR and transpilation** — intermediate representation and compiler pathway for quantum workflows.
+- **MCP gateway** — planned; no MCP server/client integration is implemented in this repository yet.
+- **Quantum IR and transpilation** — planned; no executable quantum IR/compiler pipeline is implemented yet.
 - **Developer interface** — command-line entry point, provider configuration inspection (`quanta-sh llm-health`), and unit test suite.
 
 ## Autonomous engineering
 
-The scheduled GitHub Actions workflow attempts one bounded backlog task every 15 minutes, applies a model-generated unified diff, and commits only if Ruff, strict mypy, pytest, and wheel/sdist build gates all pass. It uses Quanta's provider gateway rather than requiring the OpenAI Codex action.
+The scheduled GitHub Actions workflow attempts one bounded backlog task every 15 minutes. A model-generated diff is applied only in the runner workspace, then Ruff, strict mypy, pytest, wheel/sdist build, and pip-audit gates run. Passing candidates are pushed to a run-specific branch and opened as a pull request; the workflow does not push autonomous changes directly to `main`. Provider-free runs safely skip generation and still validate the repository.
 
 Configure one or more GitHub Actions secrets: `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY`. The gateway tries providers in order and skips missing credentials. Free quotas and model availability are provider-controlled; all cloud inference may still exhaust or rate-limit. No paid provider is enabled.
 
 For keyless local inference, install Ollama and pull a suitable model on a persistent self-hosted GitHub runner. Set repository variable `QUANTA_RUNNER` to that runner's label, plus optional `OLLAMA_BASE_URL` and `OLLAMA_MODEL`. Secure the runner and endpoint; do not expose local inference publicly. A GitHub-hosted runner's localhost is ephemeral and cannot access your personal computer.
 
-See [autonomous LLM setup](docs/llm-autonomy.md), [engineering backlog](AUTONOMOUS_BACKLOG.md), and [autonomous progress](AUTONOMOUS_PROGRESS.md).
+See [autonomous LLM setup](docs/llm-autonomy.md), [engineering backlog](AUTONOMOUS_BACKLOG.md), and [autonomous progress](AUTONOMOUS_PROGRESS.md). Remote worker server/daemon, distributed memory replication, MCP integration, and quantum IR/compiler execution are not shipped in v0.1.0; see the backlog for implementation status.
+
+## Project policies
+
+- License: [MIT](LICENSE)
+- Security vulnerability reporting: [SECURITY.md](SECURITY.md)
+- This is an experimental research framework, not a production operating system or a guarantee of quantum hardware access.
 
 
 
