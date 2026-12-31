@@ -11,6 +11,8 @@ Persistent handoff between autonomous runs. Append newest verified work at the t
 - The workflow gracefully skips agent execution if no cloud credentials or self-hosted runner are configured.
 
 ## Run log
+- 2026-12-31: Repaired remote worker response-bound syntax and bounded execute (5 MB) and health (2 MB) JSON responses. Size is checked after HTTP body buffering; streaming enforcement remains open.
+- 2026-12-31: Updated IBM SDK channel/count extraction, cancellation during job submission, non-blocking health probes, runtime discovery timeout and cancellation cleanup. Regression tests are being added; no live IBM QPU or remote worker exercised.
 - 2026-12-31: Hardened remote worker driver construction against malformed config: endpoint collection must be a list, each endpoint an object, and URL/token fields strings before trimming or URL parsing (`51a9f5aa`). Added malformed-container/field regression tests (`34b2d554`). CI pending.
 - 2026-12-31: Bound raw provider response bodies to 5,000,000 bytes before JSON parsing in `50930df7`; regression coverage added in `f8b81e54`. This complements the 1,000,000-character extracted-content cap and limits oversized/malformed JSON parsing work. CI is pending.
 - 2026-12-31: Bounded successful provider response content to 1,000,000 characters in `8387bc31`; oversized response is rejected and provider cooled down. Regression test added in `1db9da44`. New role/container validation CI correction is queued; earlier failures were diagnostic mismatch only.
