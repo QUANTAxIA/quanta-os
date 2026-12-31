@@ -1,6 +1,6 @@
-from datetime import UTC, datetime
 import os
 import stat
+from datetime import UTC, datetime
 
 import pytest
 from cryptography.fernet import Fernet
