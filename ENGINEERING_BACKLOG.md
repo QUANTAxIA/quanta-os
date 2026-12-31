@@ -39,7 +39,8 @@ This backlog is a manually maintained implementation and validation plan. Work i
 
 - [ ] Add live agent roster and operational swarm status rather than bootstrap examples.
 - [x] Provide a non-root, multi-stage MCP stdio container image, env template, secret-exclusion rules, and Docker build gate. (Managed secrets, network TLS termination, and operational observability remain deployment-owner tasks.)
-- [ ] Complete opt-in live-provider smoke and operational deployment checks; CI mocks validate contracts but do not prove QPU access.
+- [x] Add opt-in IBM Quantum provider discovery/health smoke test (no QPU workload submission).
+- [ ] Complete live execution/cancellation smoke and operational deployment checks; default CI mocks validate contracts but do not prove QPU access.
 - [ ] Publish stable API docs, versioning policy, and release automation.
 - [x] Expand CI to Python 3.11/3.12, verify container image builds on 3.11, and enforce 80% minimum package coverage.
 - [ ] Add performance benchmarks for QBus, registry concurrency, compiler lowering, and worker throughput.
