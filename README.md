@@ -58,7 +58,7 @@ memory = QuantaMemoryFabric(
 )
 \`\`\`
 
-The MCP agent.run tool stores completed LLM tasks as episodes, includes up to five recent task records as optional context, and rejects duplicate task IDs. Set QUANTA_MEMORY_DB to a SQLite path and QUANTA_MEMORY_KEY to a generated Fernet key for persistent encrypted payloads. Episodes are append-once and duplicate IDs fail. Skill capsules require peer approval before persistence. This is local persistence. Pass a Fernet key to encrypt episodic/skill payloads at rest; generate one with python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' and store it in a secret manager. Indexed identifiers, QBus URI, timestamps, and guild metadata remain plaintext; key rotation and distributed replication are not implemented.
+The MCP agent.run tool stores completed LLM tasks as episodes, includes up to five recent task records as optional context, and rejects duplicate task IDs. Set QUANTA_MEMORY_DB to a SQLite path and QUANTA_MEMORY_KEY to a generated Fernet key for persistent encrypted payloads. Episodes are append-once and duplicate IDs fail. Skill capsules require peer approval before persistence. This is local persistence. Pass a Fernet key to encrypt episodic/skill payloads at rest; generate one with python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' and store it in a secret manager. Indexed identifiers, QBus URI, timestamps, and guild metadata remain plaintext; key rotation is supported through an atomic SQLite payload rewrite; distributed replication and metadata encryption are not implemented.
 
 ## Development
 
