@@ -434,3 +434,49 @@ def test_gateway_does_not_fail_over_to_next_provider_after_cancellation() -> Non
             [ChatMessage("user", "hello")], cancellation_event=cancellation
         )
     assert called == ["first.example"]
+
+
+def test_gateway_parses_openai_compatible_function_call_response() -> None:
+    tool_definition = {
+        "type": "function",
+        "function": {
+            "name": "quanta.safe",
+            "description": "A safe test tool.",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.read().decode())
+        assert payload["tools"] == [tool_definition]
+        assert payload["tool_choice"] == "auto"
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call-safe",
+                                    "type": "function",
+                                    "function": {"name": "quanta.safe", "arguments": "{}"},
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+        )
+
+    gateway = LLMGateway(
+        [ProviderConfig("test", "https://llm.example/v1", "model", "key")],
+        transport=httpx.MockTransport(handler),
+    )
+    response = gateway.chat([ChatMessage("user", "use the tool")], tools=[tool_definition])
+    assert response.content == ""
+    assert len(response.tool_calls) == 1
+    assert response.tool_calls[0].call_id == "call-safe"
+    assert response.tool_calls[0].name == "quanta.safe"
+    assert response.tool_calls[0].arguments == {}
