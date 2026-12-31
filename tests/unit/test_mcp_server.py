@@ -29,6 +29,7 @@ def test_initialize_and_tools_list() -> None:
     assert tools is not None
     assert {tool["name"] for tool in tools["result"]["tools"]} == {
         "quanta.hardware.list",
+        "quanta.runtime.health",
         "quanta.quantum.compile",
         "quanta.quantum.execute",
     }
@@ -125,6 +126,10 @@ def test_live_execute_tool_compiles_and_dispatches_through_kernel_and_hal() -> N
     try:
         asyncio.run_coroutine_threadsafe(runtime.start(discover_hardware=False), loop).result(timeout=3)
         instance = QuantaMCPServer(registry, runtime=runtime, runtime_loop=loop)
+        health = instance._runtime_health({})
+        assert health["state"] == "RUNNING"
+        assert health["hardware_status"] == "ONLINE"
+        assert health["hardware"][manifest.serial_number]["status"] == "ONLINE"
         result = instance._execute_circuit(
             {
                 "circuit": {
