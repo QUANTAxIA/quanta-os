@@ -349,7 +349,7 @@ class QuantaMCPServer:
                         "error": {"code": exc.code, "message": exc.message},
                     }
             if response is not None:
-                sink.write(json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\\n")
+                sink.write(json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n")
                 sink.flush()
 
 
