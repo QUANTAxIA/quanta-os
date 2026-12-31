@@ -75,6 +75,14 @@ class QuantaMemoryFabric:
             self._persistent_store.record_episode(record)
         self._episodic_ledger.append(record)
 
+    def rotate_encryption_key(
+        self, old_key: bytes | str | None, new_key: bytes | str | None
+    ) -> None:
+        """Rotate the persistent SQLite payload encryption key atomically."""
+        if self._persistent_store is None:
+            raise ValueError("Encryption key rotation requires a persistent SQLite database.")
+        self._persistent_store.rotate_encryption_key(old_key, new_key)
+
     def has_episode(self, episode_id: str) -> bool:
         """Return whether an episode/task ID is already recorded."""
         if self._persistent_store is not None:
