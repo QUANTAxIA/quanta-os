@@ -123,3 +123,25 @@ def test_remote_worker_server_close_before_start_is_idempotent() -> None:
     instance.close()
     with pytest.raises(RuntimeError, match="closed"):
         instance.start()
+
+
+def test_remote_worker_server_copies_inventory_before_serving() -> None:
+    mutable_inventory = [dict(INVENTORY[0])]
+    instance = RemoteWorkerServer(
+        "127.0.0.1",
+        0,
+        TOKEN,
+        mutable_inventory,
+        executor=lambda slot, payload: {},
+    )
+    mutable_inventory[0]["auth_token"] = "injected-secret"
+    instance.start()
+    try:
+        response = httpx.get(
+            endpoint(instance) + "/v1/hardware/inventory",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert response.status_code == 200
+        assert response.json() == {"devices": INVENTORY}
+    finally:
+        instance.close()
