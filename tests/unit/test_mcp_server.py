@@ -360,7 +360,7 @@ def test_mcp_cancellation_notification_cancels_live_hal_workload() -> None:
         tool_thread.join(timeout=3)
         response = result_holder["response"]
         assert response["result"]["isError"] is True
-        assert "CancelledError" in response["result"]["content"][0]["text"]
+        assert "cancelled by MCP client" in response["result"]["content"][0]["text"]
     finally:
         asyncio.run_coroutine_threadsafe(runtime.stop(), loop).result(timeout=3)
         loop.call_soon_threadsafe(loop.stop)
