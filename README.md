@@ -7,7 +7,7 @@
 ## Current architecture
 
 - **Core runtime** — asynchronous message bus with bounded backpressure, wildcard routing, lifecycle health, and handler-error counters; concurrent-safe component registry, typed runtime exceptions, and a kernel runtime coordinating discovery, lifecycle, signed-manifest HAL dispatch, and bounded live hardware health probes with safe degraded-state reporting.
-- **Hardware abstraction layer (HAL)** — backend contracts and driver boundaries for IBM Quantum and remote workers.
+- **Hardware abstraction layer (HAL)** — backend contracts and driver boundaries for IBM Quantum and remote workers, including an authenticated stdlib reference daemon with pluggable compute execution.
 - **Agent services** — HMAC-verifiable identity manifests, guild directory with concurrent-safe updates, federated coordination, and multi-tier memory fabric with optional local SQLite persistence for episodic records and peer-approved skills.
 - **Swarm kernel** — coordination primitives for multi-agent execution.
 - **LLM gateway** — vendor-neutral free-first provider routing, failover, and local Ollama support.
@@ -23,7 +23,7 @@ Configure one or more GitHub Actions secrets: `GEMINI_API_KEY`, `GROQ_API_KEY`, 
 
 For keyless local inference, install Ollama and pull a suitable model on a persistent self-hosted GitHub runner. Set repository variable `QUANTA_RUNNER` to that runner's label, plus optional `OLLAMA_BASE_URL` and `OLLAMA_MODEL`. Secure the runner and endpoint; do not expose local inference publicly. A GitHub-hosted runner's localhost is ephemeral and cannot access your personal computer.
 
-See [autonomous LLM setup](docs/llm-autonomy.md), [engineering backlog](AUTONOMOUS_BACKLOG.md), and [autonomous progress](AUTONOMOUS_PROGRESS.md). Remote worker server/daemon, distributed memory replication, MCP integration, and quantum IR/compiler execution are not shipped in v0.1.0; see the backlog for implementation status.
+See [autonomous LLM setup](docs/llm-autonomy.md), [engineering backlog](AUTONOMOUS_BACKLOG.md), and [autonomous progress](AUTONOMOUS_PROGRESS.md). The remote worker daemon is a protocol reference server, not a production GPU/TPU runtime; place it behind a trusted HTTPS reverse proxy or private tunnel and supply a real executor callback. Distributed memory replication, MCP integration, and quantum IR/compiler execution are not shipped in v0.1.0; see the backlog for implementation status.
 
 ## Project policies
 
