@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from quanta.core.registry import QuantaDeviceManifest
+from quanta.core.registry import DeviceClass, QuantaDeviceManifest
 from quanta.core.runtime import QuantaKernelRuntime
 
 ACTIVE_STATES = {"QUEUED", "RUNNING"}
@@ -137,6 +137,8 @@ class SQLiteJobStore:
         if status not in ACTIVE_STATES | TERMINAL_STATES:
             raise ValueError(f"Unsupported job state: {status}")
         result_json = json.dumps(result, allow_nan=False, separators=(",", ":")) if result is not None else None
+        if result_json is not None and len(result_json.encode("utf-8")) > 5_000_000:
+            raise ValueError("Quantum job result exceeds the 5 MiB persistence limit.")
         with self._connection() as connection:
             cursor = connection.execute(
                 """
@@ -196,6 +198,21 @@ class QuantaJobManager:
         """Persist a queued job, start its task, and return immediately."""
         if self._closed:
             raise RuntimeError("Job manager is closed.")
+        if not isinstance(manifest, QuantaDeviceManifest):
+            raise TypeError("manifest must be a QuantaDeviceManifest.")
+        if manifest.device_class != DeviceClass.QPU or manifest.quantum_specs is None:
+            raise ValueError("Quantum jobs require a registered QPU manifest.")
+        if (
+            not isinstance(payload, dict)
+            or set(payload) - {"openqasm3", "shots"}
+            or not isinstance(payload.get("openqasm3"), str)
+            or not payload["openqasm3"].strip()
+            or len(payload["openqasm3"].encode("utf-8")) > 1_000_000
+        ):
+            raise ValueError("Quantum job payload must contain OpenQASM 3 no larger than 1 MiB.")
+        shots = payload.get("shots", 4096)
+        if isinstance(shots, bool) or not isinstance(shots, int) or not 1 <= shots <= 100000:
+            raise ValueError("Quantum job shots must be an integer from 1 to 100000.")
         identifier = job_id or str(uuid4())
         if not isinstance(identifier, str) or not identifier.strip() or len(identifier) > 128:
             raise ValueError("job_id must contain 1-128 characters.")
