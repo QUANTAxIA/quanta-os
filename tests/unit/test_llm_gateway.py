@@ -1,5 +1,6 @@
 """Tests for provider fallback and safe provider reporting."""
 
+import json
 import threading
 
 import httpx
