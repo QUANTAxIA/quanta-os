@@ -8,8 +8,8 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from typing import Any
 from dataclasses import dataclass
+from typing import Any
 from uuid import uuid4
 
 from quanta.agents.memory.fabric import EpisodicRecord, QuantaMemoryFabric
