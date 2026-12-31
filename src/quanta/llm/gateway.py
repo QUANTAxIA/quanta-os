@@ -241,7 +241,9 @@ class LLMGateway:
             names: set[str] = set()
             for tool in tools:
                 function = tool.get("function") if isinstance(tool, dict) else None
-                name = function.get("name") if isinstance(function, dict) else None
+                if not isinstance(function, dict):
+                    raise ValueError("tool definitions require a function object")
+                name = function.get("name")
                 if (
                     not isinstance(name, str)
                     or not name
