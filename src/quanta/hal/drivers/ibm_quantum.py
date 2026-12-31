@@ -38,7 +38,7 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
             from qiskit_ibm_runtime import QiskitRuntimeService  # type: ignore[import-untyped]
 
             self._service = QiskitRuntimeService(
-                channel="ibm_quantum",
+                channel="ibm_quantum_platform",
                 token=self._token,
                 instance=self._instance,
             )
@@ -114,7 +114,16 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
             transpile, circuit, backend=backend, optimization_level=3
         )
         sampler = SamplerV2(mode=backend)
-        job = await asyncio.to_thread(sampler.run, [isa_circuit], shots=shots)
+        submission = asyncio.create_task(asyncio.to_thread(sampler.run, [isa_circuit], shots=shots))
+        try:
+            job = await asyncio.shield(submission)
+        except asyncio.CancelledError:
+            # The thread cannot be cancelled; await its job handle, then cancel the remote job.
+            try:
+                job = await asyncio.shield(submission)
+                await asyncio.to_thread(job.cancel)
+            finally:
+                raise
         try:
             while True:
                 status = await asyncio.to_thread(job.status)
@@ -131,7 +140,7 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
             finally:
                 raise
         pub_result = result[0]
-        counts = pub_result.data.meas.get_counts()
+        counts = pub_result.join_data().get_counts()
 
         return {
             "device_serial": manifest.serial_number,
@@ -142,9 +151,9 @@ class IBMQuantumQPUDriver(QuantaHardwareDriver):
         }
 
     async def health_probe(self, manifest: QuantaDeviceManifest) -> dict[str, Any]:
-        service = self._connect()
-        backend = service.backend(manifest.internal_endpoint_ref)
-        status = backend.status()
+        service = await asyncio.to_thread(self._connect)
+        backend = await asyncio.to_thread(service.backend, manifest.internal_endpoint_ref)
+        status = await asyncio.to_thread(backend.status)
         return {
             "device_serial": manifest.serial_number,
             "operational": status.operational,
