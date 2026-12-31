@@ -148,3 +148,15 @@ def test_inventory_rejects_unsafe_identifiers_and_non_finite_metrics(
     valid[field] = value
     with pytest.raises(ValueError):
         RemoteComputeNodeDriver._inventory_devices({"devices": [valid]})
+
+
+@pytest.mark.parametrize("endpoint", [None, "https://worker.example", {"url": 1, "auth_token": "secret"}, {"url": "https://worker.example", "auth_token": None}])
+def test_rejects_endpoint_container_and_field_type_errors(endpoint: object) -> None:
+    with pytest.raises(TypeError):
+        RemoteComputeNodeDriver([endpoint])  # type: ignore[list-item]
+
+
+@pytest.mark.parametrize("endpoints", [None, {}, "https://worker.example"])
+def test_rejects_non_list_endpoint_container(endpoints: object) -> None:
+    with pytest.raises(TypeError, match="worker_endpoints must be a list"):
+        RemoteComputeNodeDriver(endpoints)  # type: ignore[arg-type]
