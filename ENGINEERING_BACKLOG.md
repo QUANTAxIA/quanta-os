@@ -10,7 +10,7 @@ This backlog is a manually maintained implementation and validation plan. Work i
 - [x] Remote worker request validation, authentication, timeout bounds, strict daemon inventory validation, non-finite JSON rejection, and hardened reference HTTP server lifecycle.
 - [x] Kernel runtime lifecycle, discovery, signed dispatch, and bounded health checks.
 - [x] Signed agent identity, concurrent directory indexes, and federated input validation.
-- [x] Local SQLite persistence for episodic memory and peer-approved skill capsules, with optional Fernet payload encryption, key-mode checks, and owner-only database permissions.
+- [x] Local SQLite persistence for episodic memory and peer-approved skill capsules, with optional Fernet payload encryption, key-mode checks, owner-only database permissions, and atomic key rotation.
 - [x] Provider-neutral free-first LLM gateway with configurable endpoint order/models/timeouts, bounded failover, sanitized errors, and HTTPS enforcement for remote endpoints.
 - [x] CLI diagnostics, package build, dependency audit, and CI quality gates.
 - [x] Portable quantum circuit IR with Qiskit lowering and qubit/basis/connectivity validation.
