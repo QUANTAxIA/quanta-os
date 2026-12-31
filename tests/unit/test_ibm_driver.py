@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from quanta.core.registry import QuantaDeviceManifest
+from quanta.core.registry import DeviceClass, QuantaDeviceManifest
 from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
 
 
@@ -60,7 +60,11 @@ def test_ibm_workload_offloads_sdk_and_returns_result(monkeypatch: pytest.Monkey
     driver = IBMQuantumQPUDriver(token="test-token")
     driver._service = FakeService()
     manifest = QuantaDeviceManifest.model_construct(
-        serial_number="QPU-SC-TEST", qbus_uri="qbus://test", internal_endpoint_ref="backend-test"
+        serial_number="QPU-SC-TEST",
+        qbus_uri="qbus://test",
+        internal_endpoint_ref="backend-test",
+        internal_driver_id=driver.driver_id,
+        device_class=DeviceClass.QPU,
     )
 
     result = asyncio.run(driver.execute_workload(manifest, {"openqasm3": "OPENQASM 3;", "shots": 7}))
