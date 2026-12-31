@@ -75,6 +75,12 @@ class QuantaMemoryFabric:
             self._persistent_store.record_episode(record)
         self._episodic_ledger.append(record)
 
+    def has_episode(self, episode_id: str) -> bool:
+        """Return whether an episode/task ID is already recorded."""
+        if self._persistent_store is not None:
+            return self._persistent_store.has_episode(episode_id)
+        return any(record.episode_id == episode_id for record in self._episodic_ledger)
+
     def query_episodes(self, qbus_uri: str | None = None, limit: int = 20) -> list[EpisodicRecord]:
         if limit <= 0:
             return []
