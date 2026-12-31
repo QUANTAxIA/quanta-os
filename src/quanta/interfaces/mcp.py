@@ -6,7 +6,9 @@ open network listeners or implicitly grant remote access to hardware or credenti
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import sys
 from collections.abc import Callable
 from typing import Any
@@ -185,6 +187,9 @@ class QuantaMCPServer:
                 raise MCPProtocolError(-32602, "Unknown tool name.")
             if not isinstance(arguments, dict):
                 raise MCPProtocolError(-32602, "Tool arguments must be an object.")
+            allowed = {"circuit", "backend_serial"} if name == "quanta.quantum.compile" else set()
+            if set(arguments) - allowed:
+                raise MCPProtocolError(-32602, "Tool arguments contain unsupported fields.")
             try:
                 output = self._tools[name][1](arguments)
             except MCPProtocolError as exc:
@@ -227,3 +232,48 @@ class QuantaMCPServer:
             if response is not None:
                 sink.write(json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n")
                 sink.flush()
+
+
+def main() -> None:
+    """Discover configured providers, then serve MCP over stdio."""
+    from quanta.core.runtime import QuantaKernelRuntime
+    from quanta.hal.base import QuantaHardwareDriver
+    from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
+    from quanta.hal.drivers.remote_worker import RemoteComputeNodeDriver
+
+    secret_hex = os.getenv("QUANTA_KERNEL_SECRET")
+    if not secret_hex:
+        raise SystemExit("QUANTA_KERNEL_SECRET is required for quanta-mcp.")
+    try:
+        secret = bytes.fromhex(secret_hex)
+    except ValueError as exc:
+        raise SystemExit("QUANTA_KERNEL_SECRET must be hexadecimal.") from exc
+    if len(secret) < 16:
+        raise SystemExit("QUANTA_KERNEL_SECRET must decode to at least 16 bytes.")
+
+    registry = QuantaHardwareRegistry(kernel_secret=secret)
+    drivers: list[QuantaHardwareDriver] = []
+    if os.getenv("IBM_QUANTUM_TOKEN"):
+        drivers.append(IBMQuantumQPUDriver())
+    remote_config = os.getenv("QUANTA_REMOTE_WORKERS")
+    if remote_config:
+        try:
+            endpoints = json.loads(remote_config)
+        except json.JSONDecodeError as exc:
+            raise SystemExit("QUANTA_REMOTE_WORKERS must be a JSON array.") from exc
+        if not isinstance(endpoints, list) or any(not isinstance(item, dict) for item in endpoints):
+            raise SystemExit("QUANTA_REMOTE_WORKERS must be a JSON array of endpoint objects.")
+        drivers.append(RemoteComputeNodeDriver(endpoints))
+
+    runtime = QuantaKernelRuntime(registry=registry, drivers=drivers)
+
+    async def discover() -> None:
+        await runtime.start(discover_hardware=True)
+        await runtime.stop()
+
+    asyncio.run(discover())
+    QuantaMCPServer(registry).serve_stdio()
+
+
+if __name__ == "__main__":
+    main()
