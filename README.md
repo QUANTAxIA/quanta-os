@@ -25,7 +25,7 @@ quanta-sh runtime-health loads configured drivers, discovers provider hardware, 
 
 ## MCP server
 
-Install the package with `python -m pip install -e .[dev]`, then configure `QUANTA_KERNEL_SECRET` as a hex-encoded secret of at least 16 bytes. Optionally set `IBM_QUANTUM_TOKEN` and `QUANTA_REMOTE_WORKERS` to discover live provider hardware. Launch `quanta-mcp` as an MCP stdio server from a compatible client configuration. It exposes `quanta.hardware.list` and `quanta.quantum.compile`; the latter accepts CircuitIR JSON and returns OpenQASM 3. The server does not expose a network listener or execute quantum workloads itself.
+Install the package with `python -m pip install -e .[dev]`, then configure `QUANTA_KERNEL_SECRET` as a hex-encoded secret of at least 16 bytes. Optionally set `IBM_QUANTUM_TOKEN` and `QUANTA_REMOTE_WORKERS` to discover live provider hardware. Launch `quanta-mcp` as an MCP stdio server from a compatible client configuration. It exposes `quanta.hardware.list`, `quanta.quantum.compile`, and `quanta.quantum.execute`. Execute requires an explicit registered QPU serial, validates the circuit against device capabilities, limits shots to 100,000, and submits OpenQASM through the running kernel/HAL. Provider execution can incur charges. The server does not expose a network listener.
 
 ## Durable agent memory
 
