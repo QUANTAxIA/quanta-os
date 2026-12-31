@@ -272,6 +272,8 @@ class QuantaMCPServer:
             raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
         if circuit.num_qubits > 20:
             raise MCPProtocolError(-32602, "Local statevector simulation is limited to 20 qubits.")
+        if len(circuit.operations) > 2048:
+            raise MCPProtocolError(-32602, "Local statevector simulation is limited to 2048 operations.")
         shots = arguments.get("shots", 4096)
         if isinstance(shots, bool) or not isinstance(shots, int) or not 1 <= shots <= 100000:
             raise MCPProtocolError(-32602, "shots must be an integer from 1 to 100000.")
