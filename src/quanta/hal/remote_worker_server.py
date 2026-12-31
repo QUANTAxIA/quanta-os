@@ -174,7 +174,7 @@ class RemoteWorkerServer:
                 raise ValueError("Inventory architecture_code must be 2-6 safe characters.")
             slot = device["local_slot_id"]
             if not isinstance(slot, (str, int)) or isinstance(slot, bool):
-                raise ValueError("Inventory local_slot_id must be a string or integer.")
+                raise TypeError("Inventory local_slot_id must be a string or integer.")
             slot_text = str(slot)
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slot_text) or slot_text in slots:
                 raise ValueError("Inventory local_slot_id must be unique and path-safe.")
