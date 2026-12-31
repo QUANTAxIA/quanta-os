@@ -1,0 +1,94 @@
+"""Tests for persisted quantum job status, cancellation, and restart behavior."""
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from quanta.core.jobs import QuantaJobManager, SQLiteJobStore
+
+
+class FakeRuntime:
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.cancelled = asyncio.Event()
+
+    async def execute_workload(self, manifest: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        self.started.set()
+        try:
+            await asyncio.sleep(0.01)
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            raise
+        return {"counts": {"00": payload["shots"]}, "device": manifest.serial_number}
+
+
+class FakeManifest:
+    serial_number = "QPU-JOB-TEST"
+
+
+@pytest.mark.asyncio
+async def test_job_manager_persists_success_and_result_across_restart(tmp_path: Path) -> None:
+    database = tmp_path / "jobs.db"
+    runtime = FakeRuntime()
+    manager = QuantaJobManager(runtime, database_path=database)
+    created = await manager.submit(FakeManifest(), {"shots": 10}, job_id="job-success")
+    assert created.status == "QUEUED"
+    await asyncio.sleep(0.05)
+    completed = await manager.status("job-success")
+    assert completed.status == "SUCCEEDED"
+    assert completed.result == {"counts": {"00": 10}, "device": "QPU-JOB-TEST"}
+    await manager.shutdown()
+
+    restarted = QuantaJobManager(FakeRuntime(), database_path=database)
+    restored = await restarted.status("job-success")
+    assert restored.status == "SUCCEEDED"
+    assert restored.result == completed.result
+    await restarted.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_job_manager_cancellation_waits_for_runtime_cleanup() -> None:
+    runtime = FakeRuntime()
+
+    async def slow_execution(manifest: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        runtime.started.set()
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            runtime.cancelled.set()
+            raise
+        return {}
+
+    runtime.execute_workload = slow_execution  # type: ignore[method-assign]
+    manager = QuantaJobManager(runtime)
+    await manager.submit(FakeManifest(), {"shots": 10}, job_id="job-cancel")
+    await runtime.started.wait()
+    cancelled = await manager.cancel("job-cancel")
+    assert cancelled.status == "CANCELLED"
+    assert runtime.cancelled.is_set()
+    await manager.shutdown()
+
+
+def test_job_store_marks_running_jobs_interrupted_after_restart(tmp_path: Path) -> None:
+    database = tmp_path / "jobs-restart.db"
+    store = SQLiteJobStore(database)
+    store.create("job-interrupted", "QPU-JOB-TEST")
+    store.update("job-interrupted", "RUNNING")
+    store.close()
+
+    restarted = SQLiteJobStore(database)
+    status = restarted.get("job-interrupted")
+    assert status.status == "INTERRUPTED"
+    assert "Process restarted" in status.error
+    restarted.close()
+
+
+@pytest.mark.asyncio
+async def test_job_manager_rejects_duplicate_job_ids() -> None:
+    manager = QuantaJobManager(FakeRuntime())
+    await manager.submit(FakeManifest(), {"shots": 1}, job_id="same-id")
+    with pytest.raises(ValueError, match="already exists"):
+        await manager.submit(FakeManifest(), {"shots": 1}, job_id="same-id")
+    await manager.shutdown()
