@@ -179,8 +179,14 @@ class LLMGateway:
             ],
         }
 
-    def chat(self, messages: list[ChatMessage], *, temperature: float = 0.2,
-             max_tokens: int = 4096) -> LLMResponse:
+    def chat(
+        self,
+        messages: list[ChatMessage],
+        *,
+        temperature: float = 0.2,
+        max_tokens: int = 4096,
+        cancellation_event: threading.Event | None = None,
+    ) -> LLMResponse:
         if not isinstance(messages, list):
             raise TypeError("messages must be a list of ChatMessage instances")
         if not messages:
@@ -213,7 +219,11 @@ class LLMGateway:
         # rather than stalling until a later workflow run.
         if not eligible:
             eligible = [p for p in self.providers if p.enabled]
+        if cancellation_event is not None and cancellation_event.is_set():
+            raise LLMCancelled("LLM request cancelled by caller.")
         for provider in eligible:
+            if cancellation_event is not None and cancellation_event.is_set():
+                raise LLMCancelled("LLM request cancelled by caller.")
             for attempts_per_provider in range(1, self.max_attempts_per_provider + 1):
                 attempts += 1
                 try:
@@ -225,6 +235,8 @@ class LLMGateway:
                                   "messages": [{"role": m.role, "content": m.content} for m in messages],
                                   "temperature": temperature, "max_tokens": max_tokens},
                         )
+                    if cancellation_event is not None and cancellation_event.is_set():
+                        raise LLMCancelled("LLM request cancelled by caller.")
                     status = response.status_code
                     retryable_status = status in (408, 425, 429) or 500 <= status <= 599
                     if retryable_status:
