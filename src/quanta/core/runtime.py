@@ -33,13 +33,17 @@ class QuantaKernelRuntime:
         event_bus: QuantaEventBus | None = None,
         agent_directory: SwarmDirectory | None = None,
         execution_timeout_seconds: float = 120.0,
+        discovery_timeout_seconds: float = 60.0,
     ) -> None:
         driver_ids = [driver.driver_id for driver in drivers]
         if len(driver_ids) != len(set(driver_ids)):
             raise ValueError("Runtime driver IDs must be unique.")
         if not math.isfinite(execution_timeout_seconds) or execution_timeout_seconds <= 0:
             raise ValueError("Runtime execution timeout must be finite and positive.")
+        if not math.isfinite(discovery_timeout_seconds) or discovery_timeout_seconds <= 0:
+            raise ValueError("Runtime discovery timeout must be finite and positive.")
         self.registry = registry
+        self.discovery_timeout_seconds = discovery_timeout_seconds
         self.event_bus = event_bus or QuantaEventBus()
         self.execution_timeout_seconds = execution_timeout_seconds
         self.agent_directory = agent_directory
@@ -60,7 +64,10 @@ class QuantaKernelRuntime:
                 if discover_hardware:
                     for driver in self._drivers.values():
                         try:
-                            await driver.discover_and_register(self.registry)
+                            await asyncio.wait_for(
+                                driver.discover_and_register(self.registry),
+                                timeout=self.discovery_timeout_seconds,
+                            )
                         except Exception as exc:  # noqa: BLE001 - provider failures degrade runtime health
                             self._discovery_errors.append(
                                 f"{driver.driver_id}: {type(exc).__name__}"
@@ -69,7 +76,7 @@ class QuantaKernelRuntime:
                     RuntimeState.DEGRADED if self._discovery_errors else RuntimeState.RUNNING
                 )
                 return self._state
-            except Exception:
+            except BaseException:  # includes cancellation: never remain in STARTING
                 self._state = RuntimeState.STOPPED
                 await self.event_bus.stop()
                 raise
