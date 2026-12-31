@@ -17,7 +17,7 @@ This backlog is a manually maintained implementation and validation plan. Work i
 
 ## Priority 1 — core product integration
 
-- [x] Add MCP stdio protocol server exposing hardware inventory, bounded runtime health, validated circuit compilation, and explicit QPU execution through HAL.
+- [x] Add MCP stdio protocol server exposing configured LLM chat, hardware inventory, bounded runtime health, validated circuit compilation, and explicit QPU execution through HAL.
 - [x] Connect compiler output to the kernel/HAL execution path with capability checks and explicit QPU selection via MCP.
 - [ ] Add backend-aware transpilation, routing, gate decomposition, and scheduling.
 - [x] Add end-to-end test for IR → compile → runtime → HAL driver response using a controlled test driver.
