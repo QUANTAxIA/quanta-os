@@ -157,3 +157,15 @@ def test_remote_worker_server_rejects_nonfinite_json_payload(
     )
     assert response.status_code == 400
     assert response.json() == {"error": "invalid_json"}
+
+
+def test_remote_worker_server_bounds_handler_concurrency_configuration() -> None:
+    with pytest.raises(ValueError, match="max_connections"):
+        RemoteWorkerServer(
+            "127.0.0.1",
+            0,
+            TOKEN,
+            INVENTORY,
+            executor=lambda slot, payload: {},
+            max_connections=0,
+        )
