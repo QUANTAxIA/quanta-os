@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 import os
 import sys
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 from pydantic import ValidationError
@@ -56,6 +58,10 @@ class QuantaMCPServer:
         self.runtime_loop = runtime_loop
         self.llm_gateway = llm_gateway or LLMGateway()
         self._initialized = False
+        self._request_context = threading.local()
+        self._cancel_lock = threading.Lock()
+        self._active_cancel_events: dict[str, threading.Event] = {}
+        self._active_futures: dict[str, Future[dict[str, Any]]] = {}
         self._tools: dict[str, tuple[dict[str, Any], ToolHandler]] = {
             "quanta.llm.chat": (
                 {
@@ -245,6 +251,10 @@ class QuantaMCPServer:
         """Compile and dispatch through the already-running kernel on its event loop."""
         if self.runtime is None or self.runtime_loop is None:
             raise MCPProtocolError(-32000, "Live runtime execution is not configured.")
+        request_id = getattr(self._request_context, "request_id", None)
+        cancel_event = getattr(self._request_context, "cancel_event", None)
+        if cancel_event is not None and cancel_event.is_set():
+            raise MCPProtocolError(-32001, "Quantum execution cancelled before submission.")
         try:
             circuit = CircuitIR.model_validate(arguments["circuit"])
         except (ValidationError, TypeError, KeyError) as exc:
@@ -274,14 +284,29 @@ class QuantaMCPServer:
             ),
             self.runtime_loop,
         )
+        if request_key := (
+            self._request_key(request_id) if request_id is not None else None
+        ):
+            with self._cancel_lock:
+                self._active_futures[request_key] = future
+                if cancel_event is not None and cancel_event.is_set():
+                    future.cancel()
         try:
             result = future.result(timeout=self.runtime.execution_timeout_seconds + 5)
         except TimeoutError as exc:
             future.cancel()
             raise MCPProtocolError(-32001, "Quanta workload execution timed out.") from exc
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - expose type only at protocol boundary
             raise MCPProtocolError(-32000, f"Backend execution failed ({type(exc).__name__}).") from exc
+        finally:
+            if request_key is not None:
+                with self._cancel_lock:
+                    self._active_futures.pop(request_key, None)
         return result
+
+    @staticmethod
+    def _request_key(request_id: Any) -> str:
+        return json.dumps(request_id, allow_nan=False, separators=(",", ":"))
 
     def handle(self, request: Any) -> dict[str, Any] | None:
         """Handle one JSON-RPC message; notifications intentionally return no response."""
@@ -305,6 +330,22 @@ class QuantaMCPServer:
         if not isinstance(params, dict):
             raise MCPProtocolError(-32600, "Request params must be an object.")
 
+        cancel_event: threading.Event | None = None
+        request_key: str | None = None
+        if method == "tools/call" and has_id and request_id is not None:
+            request_key = self._request_key(request_id)
+            cancel_event = threading.Event()
+            with self._cancel_lock:
+                if request_key in self._active_cancel_events:
+                    return {
+                        "jsonrpc": "2.0",
+                        "id": request_id,
+                        "error": {"code": -32600, "message": "Request ID is already active."},
+                    }
+                self._active_cancel_events[request_key] = cancel_event
+            self._request_context.request_id = request_id
+            self._request_context.cancel_event = cancel_event
+
         try:
             result = self._dispatch(method, params)
             if not has_id:
@@ -326,6 +367,15 @@ class QuantaMCPServer:
                 "id": request_id,
                 "error": {"code": -32603, "message": f"Internal error: {type(exc).__name__}"},
             }
+        finally:
+            if request_key is not None:
+                with self._cancel_lock:
+                    self._active_cancel_events.pop(request_key, None)
+                    self._active_futures.pop(request_key, None)
+                for attribute in ("request_id", "cancel_event"):
+                    if hasattr(self._request_context, attribute):
+                        delattr(self._request_context, attribute)
+
 
     def _dispatch(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         if method == "initialize":
@@ -357,6 +407,18 @@ class QuantaMCPServer:
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "quanta-os", "version": "0.1.0"},
             }
+        if method == "notifications/cancelled":
+            cancelled_id = params.get("requestId")
+            if cancelled_id is not None and isinstance(cancelled_id, (str, int, float)):
+                key = self._request_key(cancelled_id)
+                with self._cancel_lock:
+                    event = self._active_cancel_events.get(key)
+                    future = self._active_futures.get(key)
+                if event is not None:
+                    event.set()
+                if future is not None:
+                    future.cancel()
+            return {}
         if method == "notifications/initialized":
             return {}
         if method == "ping":
