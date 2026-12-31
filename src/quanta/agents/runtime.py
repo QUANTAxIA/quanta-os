@@ -97,6 +97,8 @@ class QuantaAgentRuntime:
             task_id = str(uuid4())
         if not isinstance(task_id, str) or not task_id.strip() or len(task_id) > 128:
             raise ValueError("task_id must contain 1-128 characters.")
+        if not isinstance(include_memory, bool):
+            raise ValueError("include_memory must be a boolean.")
         if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or not 0 <= temperature <= 2:
             raise ValueError("temperature must be finite and between 0 and 2.")
         if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 1 <= max_tokens <= 32768:
