@@ -81,7 +81,7 @@ def test_invalid_temperature_rejected(temperature: float) -> None:
         gateway.chat([ChatMessage("user", "hello")], temperature=temperature)
 
 
-@pytest.mark.parametrize("max_tokens", [0, -1, 2.5, True])
+@pytest.mark.parametrize("max_tokens", [0, -1, 2.5, True, 32769])
 def test_invalid_max_tokens_rejected(max_tokens: float) -> None:
     gateway = LLMGateway([])
     with pytest.raises(ValueError, match="max_tokens"):
