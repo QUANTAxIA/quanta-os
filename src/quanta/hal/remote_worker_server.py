@@ -7,6 +7,7 @@ is supplied by an explicit application callback rather than simulated here.
 
 from __future__ import annotations
 
+import copy
 import hmac
 import json
 import math
@@ -41,7 +42,7 @@ class RemoteWorkerServer:
         if not callable(executor) or (health_provider is not None and not callable(health_provider)):
             raise TypeError("executor and health_provider must be callable.")
         self._token = auth_token
-        self._inventory = inventory
+        self._inventory = copy.deepcopy(inventory)
         self._executor = executor
         self._health_provider = health_provider or (
             lambda slot: {"slot_id": slot, "operational": True, "status": "ready"}
