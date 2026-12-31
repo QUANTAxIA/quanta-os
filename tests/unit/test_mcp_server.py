@@ -141,3 +141,21 @@ def test_live_execute_tool_compiles_and_dispatches_through_kernel_and_hal() -> N
         loop.call_soon_threadsafe(loop.stop)
         thread.join(timeout=2)
         loop.close()
+
+
+def test_stdio_bounds_oversized_line_and_continues_to_next_request() -> None:
+    instance = server()
+    messages = b"x" * (1_048_577) + b"\n" + b'{"jsonrpc":"2.0","id":2,"method":"ping"}\n'
+    output = io.BytesIO()
+    instance.serve_stdio(io.BytesIO(messages), output)
+    replies = [json.loads(line) for line in output.getvalue().splitlines()]
+    assert replies[0]["error"]["code"] == -32700
+    assert replies[1] == {"jsonrpc": "2.0", "id": 2, "result": {}}
+
+
+def test_stdio_rejects_nonstandard_nonfinite_json() -> None:
+    instance = server()
+    output = io.BytesIO()
+    instance.serve_stdio(io.BytesIO(b'{"jsonrpc":"2.0","id":1,"method":"ping","params":{"n":NaN}}\n'), output)
+    reply = json.loads(output.getvalue())
+    assert reply["error"]["code"] == -32700
