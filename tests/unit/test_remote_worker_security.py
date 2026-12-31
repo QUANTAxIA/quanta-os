@@ -160,3 +160,21 @@ def test_rejects_endpoint_container_and_field_type_errors(endpoint: object) -> N
 def test_rejects_non_list_endpoint_container(endpoints: object) -> None:
     with pytest.raises(TypeError, match="worker_endpoints must be a list"):
         RemoteComputeNodeDriver(endpoints)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("size,limit", [(2_000_001, 2_000_000), (5_000_001, 5_000_000)])
+def test_remote_response_json_rejects_oversized_body(size: int, limit: int) -> None:
+    import httpx
+
+    response = httpx.Response(200, content=b" " * size)
+    with pytest.raises(ValueError, match="response exceeds"):
+        RemoteComputeNodeDriver._bounded_json_response(response, max_bytes=limit)
+
+
+def test_remote_response_json_decodes_within_limit() -> None:
+    import httpx
+
+    response = httpx.Response(200, json={"status": "ok"})
+    assert RemoteComputeNodeDriver._bounded_json_response(response, max_bytes=100) == {
+        "status": "ok"
+    }
