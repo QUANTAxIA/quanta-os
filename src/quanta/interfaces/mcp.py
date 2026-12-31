@@ -20,6 +20,8 @@ from qiskit import qasm3, transpile  # type: ignore[import-untyped]
 from qiskit.quantum_info import Statevector  # type: ignore[import-untyped]
 from qiskit.transpiler import CouplingMap, TranspilerError  # type: ignore[import-untyped]
 
+from quanta.agents.memory.fabric import QuantaMemoryFabric
+from quanta.agents.runtime import QuantaAgentRuntime
 from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
 from quanta.core.registry import QuantaHardwareRegistry
 from quanta.core.runtime import QuantaKernelRuntime
@@ -53,18 +55,43 @@ class QuantaMCPServer:
         runtime: QuantaKernelRuntime | None = None,
         runtime_loop: asyncio.AbstractEventLoop | None = None,
         llm_gateway: LLMGateway | None = None,
+        agent_runtime: QuantaAgentRuntime | None = None,
     ) -> None:
         self.registry = registry
         self.compiler = compiler or QuantumCircuitCompiler()
         self.runtime = runtime
         self.runtime_loop = runtime_loop
         self.llm_gateway = llm_gateway or LLMGateway()
+        self.agent_runtime = agent_runtime or QuantaAgentRuntime(
+            agent_serial="QVM-MCP-LOCAL",
+            gateway=self.llm_gateway,
+            memory=QuantaMemoryFabric(qvm_serial="QVM-MCP-LOCAL"),
+        )
         self._initialized = False
         self._request_context = threading.local()
         self._cancel_lock = threading.Lock()
         self._active_cancel_events: dict[str, threading.Event] = {}
         self._active_futures: dict[str, Future[dict[str, Any]]] = {}
         self._tools: dict[str, tuple[dict[str, Any], ToolHandler]] = {
+            "quanta.agent.run": (
+                {
+                    "name": "quanta.agent.run",
+                    "description": "Run a bounded LLM agent task, optionally inject recent task memory, and persist the completed episode.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "prompt": {"type": "string", "minLength": 1, "maxLength": 100000},
+                            "task_id": {"type": "string", "maxLength": 128},
+                            "include_memory": {"type": "boolean"},
+                            "temperature": {"type": "number", "minimum": 0, "maximum": 2},
+                            "max_tokens": {"type": "integer", "minimum": 1, "maximum": 32768},
+                        },
+                        "required": ["prompt"],
+                        "additionalProperties": False,
+                    },
+                },
+                self._agent_run,
+            ),
             "quanta.llm.chat": (
                 {
                     "name": "quanta.llm.chat",
@@ -191,6 +218,31 @@ class QuantaMCPServer:
                 },
                 self._execute_circuit,
             ),
+        }
+
+    def _agent_run(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Run an agent task and record a completed episode into its configured memory."""
+        try:
+            result = self.agent_runtime.run_task(
+                prompt=arguments["prompt"],
+                task_id=arguments.get("task_id"),
+                include_memory=arguments.get("include_memory", True),
+                temperature=arguments.get("temperature", 0.2),
+                max_tokens=arguments.get("max_tokens", 4096),
+            )
+        except ValueError as exc:
+            raise MCPProtocolError(-32602, str(exc)) from exc
+        except LLMUnavailable as exc:
+            raise MCPProtocolError(-32000, "No configured LLM provider could complete the agent task.") from exc
+        return {
+            "task_id": result.task_id,
+            "agent_serial": result.agent_serial,
+            "provider": result.provider,
+            "model": result.model,
+            "response": result.response,
+            "attempts": result.attempts,
+            "latency_ms": result.latency_ms,
+            "memory_recorded": True,
         }
 
     def _llm_chat(self, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -578,6 +630,7 @@ class QuantaMCPServer:
             if not isinstance(arguments, dict):
                 raise MCPProtocolError(-32602, "Tool arguments must be an object.")
             allowed_by_tool = {
+                "quanta.agent.run": {"prompt", "task_id", "include_memory", "temperature", "max_tokens"},
                 "quanta.llm.chat": {"messages", "temperature", "max_tokens"},
                 "quanta.hardware.list": set(),
                 "quanta.runtime.health": set(),
@@ -741,10 +794,13 @@ class QuantaMCPServer:
 
 def main() -> None:
     """Discover configured providers, then serve MCP over stdio."""
+    from quanta.agents.memory.fabric import QuantaMemoryFabric
+    from quanta.agents.runtime import QuantaAgentRuntime
     from quanta.core.runtime import QuantaKernelRuntime
     from quanta.hal.base import QuantaHardwareDriver
     from quanta.hal.drivers.ibm_quantum import IBMQuantumQPUDriver
     from quanta.hal.drivers.remote_worker import RemoteComputeNodeDriver
+    from quanta.llm.gateway import LLMGateway
 
     secret_hex = os.getenv("QUANTA_KERNEL_SECRET")
     if not secret_hex:
@@ -771,11 +827,23 @@ def main() -> None:
         drivers.append(RemoteComputeNodeDriver(endpoints))
 
     runtime = QuantaKernelRuntime(registry=registry, drivers=drivers)
+    agent_serial = os.getenv("QUANTA_AGENT_SERIAL") or "QVM-MCP"
+    memory = QuantaMemoryFabric(
+        qvm_serial=agent_serial,
+        database_path=os.getenv("QUANTA_MEMORY_DB") or None,
+        encryption_key=os.getenv("QUANTA_MEMORY_KEY") or None,
+    )
+    gateway = LLMGateway()
+    agent_runtime = QuantaAgentRuntime(agent_serial, gateway, memory)
 
     async def run_server() -> None:
         await runtime.start(discover_hardware=True)
         server = QuantaMCPServer(
-            registry, runtime=runtime, runtime_loop=asyncio.get_running_loop()
+            registry,
+            runtime=runtime,
+            runtime_loop=asyncio.get_running_loop(),
+            llm_gateway=gateway,
+            agent_runtime=agent_runtime,
         )
         try:
             await asyncio.to_thread(server.serve_stdio)
