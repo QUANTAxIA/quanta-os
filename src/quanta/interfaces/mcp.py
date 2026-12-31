@@ -13,6 +13,10 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from qiskit import qasm3  # type: ignore[import-untyped]
+
+from quanta.core.runtime import QuantaKernelRuntime
+
 from pydantic import ValidationError
 from qiskit import qasm3  # type: ignore[import-untyped]
 
@@ -42,9 +46,13 @@ class QuantaMCPServer:
         self,
         registry: QuantaHardwareRegistry,
         compiler: QuantumCircuitCompiler | None = None,
+        runtime: QuantaKernelRuntime | None = None,
+        runtime_loop: asyncio.AbstractEventLoop | None = None,
     ) -> None:
         self.registry = registry
         self.compiler = compiler or QuantumCircuitCompiler()
+        self.runtime = runtime
+        self.runtime_loop = runtime_loop
         self._initialized = False
         self._tools: dict[str, tuple[dict[str, Any], ToolHandler]] = {
             "quanta.hardware.list": (
@@ -80,6 +88,23 @@ class QuantaMCPServer:
                     },
                 },
                 self._compile_circuit,
+            ),
+            "quanta.quantum.execute": (
+                {
+                    "name": "quanta.quantum.execute",
+                    "description": "Compile and submit a circuit to an explicitly selected registered QPU. This can incur provider charges.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "circuit": {"type": "object", "description": "CircuitIR JSON."},
+                            "backend_serial": {"type": "string"},
+                            "shots": {"type": "integer", "minimum": 1, "maximum": 100000},
+                        },
+                        "required": ["circuit", "backend_serial"],
+                        "additionalProperties": False,
+                    },
+                },
+                self._execute_circuit,
             ),
         }
 
@@ -123,6 +148,46 @@ class QuantaMCPServer:
             "depth": compiled.depth(),
             "operation_count": len(compiled.data),
         }
+
+    def _execute_circuit(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Compile and dispatch through the already-running kernel on its event loop."""
+        if self.runtime is None or self.runtime_loop is None:
+            raise MCPProtocolError(-32000, "Live runtime execution is not configured.")
+        try:
+            circuit = CircuitIR.model_validate(arguments["circuit"])
+        except (ValidationError, TypeError, KeyError) as exc:
+            raise MCPProtocolError(-32602, "Invalid CircuitIR input.") from exc
+        serial = arguments.get("backend_serial")
+        if not isinstance(serial, str) or not serial:
+            raise MCPProtocolError(-32602, "backend_serial must be a non-empty string.")
+        try:
+            manifest = self.registry.get_by_serial(serial)
+        except KeyError as exc:
+            raise MCPProtocolError(-32602, "Unknown registered backend serial.") from exc
+        if manifest.device_class.value != "QPU" or manifest.quantum_specs is None:
+            raise MCPProtocolError(-32602, "Selected backend is not a QPU.")
+        shots = arguments.get("shots", 4096)
+        if isinstance(shots, bool) or not isinstance(shots, int) or not 1 <= shots <= 100000:
+            raise MCPProtocolError(-32602, "shots must be an integer from 1 to 100000.")
+        try:
+            compiled = self.compiler.compile(circuit, manifest.quantum_specs)
+            qasm_source = qasm3.dumps(compiled)
+        except ValueError as exc:
+            raise MCPProtocolError(-32602, str(exc)) from exc
+        future = asyncio.run_coroutine_threadsafe(
+            self.runtime.execute_workload(
+                manifest, {"openqasm3": qasm_source, "shots": shots}
+            ),
+            self.runtime_loop,
+        )
+        try:
+            result = future.result(timeout=self.runtime.execution_timeout_seconds + 5)
+        except TimeoutError as exc:
+            future.cancel()
+            raise MCPProtocolError(-32001, "Quanta workload execution timed out.") from exc
+        except Exception as exc:  # noqa: BLE001 - expose type only at protocol boundary
+            raise MCPProtocolError(-32000, f"Backend execution failed ({type(exc).__name__}).") from exc
+        return result
 
     def handle(self, request: Any) -> dict[str, Any] | None:
         """Handle one JSON-RPC message; notifications intentionally return no response."""
@@ -192,8 +257,12 @@ class QuantaMCPServer:
                 raise MCPProtocolError(-32602, "Unknown tool name.")
             if not isinstance(arguments, dict):
                 raise MCPProtocolError(-32602, "Tool arguments must be an object.")
-            allowed = {"circuit", "backend_serial"} if name == "quanta.quantum.compile" else set()
-            if set(arguments) - allowed:
+            allowed_by_tool = {
+                "quanta.hardware.list": set(),
+                "quanta.quantum.compile": {"circuit", "backend_serial"},
+                "quanta.quantum.execute": {"circuit", "backend_serial", "shots"},
+            }
+            if set(arguments) - allowed_by_tool[name]:
                 raise MCPProtocolError(-32602, "Tool arguments contain unsupported fields.")
             try:
                 output = self._tools[name][1](arguments)
@@ -273,12 +342,17 @@ def main() -> None:
 
     runtime = QuantaKernelRuntime(registry=registry, drivers=drivers)
 
-    async def discover() -> None:
+    async def run_server() -> None:
         await runtime.start(discover_hardware=True)
-        await runtime.stop()
+        server = QuantaMCPServer(
+            registry, runtime=runtime, runtime_loop=asyncio.get_running_loop()
+        )
+        try:
+            await asyncio.to_thread(server.serve_stdio)
+        finally:
+            await runtime.stop()
 
-    asyncio.run(discover())
-    QuantaMCPServer(registry).serve_stdio()
+    asyncio.run(run_server())
 
 
 if __name__ == "__main__":
