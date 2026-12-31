@@ -152,3 +152,34 @@ def test_in_memory_memory_rejects_duplicate_episode_id() -> None:
     fabric.record_episode(episode(1))
     with pytest.raises(ValueError, match="already exists"):
         fabric.record_episode(episode(1))
+
+
+def test_sqlite_memory_key_rotation_preserves_payloads_and_rejects_old_key(tmp_path) -> None:
+    database = tmp_path / "rotate-memory.db"
+    old_key = Fernet.generate_key()
+    new_key = Fernet.generate_key()
+    memory = QuantaMemoryFabric(
+        qvm_serial="QVM-TEST", database_path=str(database), encryption_key=old_key
+    )
+    record = episode(501)
+    record.task_summary = "rotation-secret-task"
+    memory.record_episode(record)
+    assert b"rotation-secret-task" not in database.read_bytes()
+
+    memory.rotate_encryption_key(old_key, new_key)
+    restored = QuantaMemoryFabric(
+        qvm_serial="QVM-TEST", database_path=str(database), encryption_key=new_key
+    )
+    assert restored.query_episodes()[0].task_summary == "rotation-secret-task"
+    with pytest.raises(ValueError, match="key does not match"):
+        QuantaMemoryFabric(
+            qvm_serial="QVM-TEST", database_path=str(database), encryption_key=old_key
+        )
+    with pytest.raises(ValueError, match="rotation source"):
+        restored.rotate_encryption_key(old_key, Fernet.generate_key())
+
+
+def test_memory_key_rotation_requires_persistent_database() -> None:
+    memory = QuantaMemoryFabric(qvm_serial="QVM-TEST")
+    with pytest.raises(ValueError, match="persistent SQLite"):
+        memory.rotate_encryption_key(Fernet.generate_key(), Fernet.generate_key())
