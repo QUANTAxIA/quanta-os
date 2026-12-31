@@ -7,7 +7,12 @@ from typing import Any
 import pytest
 
 from quanta.core.jobs import QuantaJobManager, SQLiteJobStore
-from quanta.core.registry import DeviceClass, QuantaDeviceManifest, QuantaHardwareRegistry, QuantumSpecs
+from quanta.core.registry import (
+    DeviceClass,
+    QuantaDeviceManifest,
+    QuantaHardwareRegistry,
+    QuantumSpecs,
+)
 
 
 class FakeRuntime:
