@@ -415,8 +415,31 @@ class QuantaMCPServer:
                         "error": {"code": exc.code, "message": exc.message},
                     }
             if response is not None:
-                sink.write(json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n")
+                try:
+                    encoded = json.dumps(
+                        response, allow_nan=False, separators=(",", ":")
+                    ).encode("utf-8")
+                except (TypeError, ValueError):
+                    encoded = json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32603, "message": "Response is not valid JSON."},
+                        },
+                        separators=(",", ":"),
+                    ).encode("utf-8")
+                if len(encoded) > MAX_RESPONSE_BYTES:
+                    encoded = json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32603, "message": "Response exceeds 5 MiB limit."},
+                        },
+                        separators=(",", ":"),
+                    ).encode("utf-8")
+                sink.write(encoded + b"\n")
                 sink.flush()
+
 
 
 def main() -> None:
