@@ -25,7 +25,7 @@ jobs:
           if [[ -d src/quanta && -d tests ]]; then
             ruff check src tests scripts
             mypy --strict src
-            pytest -q --cov=quanta --cov-report=term-missing
+            pytest -q --cov=quanta --cov-report=term-missing --cov-fail-under=80
             python -m build --no-isolation
             pip-audit --skip-editable
           else
