@@ -80,6 +80,10 @@ class RemoteWorkerServer:
                     return False
                 return True
 
+            @staticmethod
+            def _reject_nonfinite_json(value: str) -> None:
+                raise ValueError(f"Non-finite JSON numeric constant: {value}")
+
             def do_GET(self) -> None:
                 if not self._authorized():
                     return
@@ -118,8 +122,10 @@ class RemoteWorkerServer:
                     self._send_json(413, {"error": "request_too_large"})
                     return
                 try:
-                    request = json.loads(self.rfile.read(length))
-                except (json.JSONDecodeError, UnicodeDecodeError):
+                    request = json.loads(
+                        self.rfile.read(length), parse_constant=self._reject_nonfinite_json
+                    )
+                except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
                     self._send_json(400, {"error": "invalid_json"})
                     return
                 if not isinstance(request, dict):
