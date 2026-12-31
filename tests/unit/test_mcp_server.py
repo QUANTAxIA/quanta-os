@@ -737,7 +737,7 @@ def test_mcp_quantum_submit_and_job_status_are_persistent() -> None:
         provider_fingerprint="job-test-qpu",
         internal_driver_id=driver.driver_id,
         internal_endpoint_ref="job-test-backend",
-        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=2, basis_gates=["h"]),
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=2, basis_gates=["h", "cx"]),
     )
     runtime = QuantaKernelRuntime(registry=registry, drivers=[driver])
     loop = asyncio.new_event_loop()
