@@ -23,6 +23,10 @@ The project is an experimental research framework, not a production operating sy
 
 quanta-sh runtime-health loads configured drivers, discovers provider hardware, verifies registry signatures, and performs bounded health probes. It requires a hex-encoded kernel signing secret in QUANTA_KERNEL_SECRET. IBM discovery is enabled with IBM_QUANTUM_TOKEN. Remote endpoints are configured as a JSON array in QUANTA_REMOTE_WORKERS with url, auth_token, and optional region/cluster. Secrets are never printed. No-provider runs report NO_DEVICES and exit nonzero.
 
+## MCP server
+
+Install the package with `python -m pip install -e .[dev]`, then configure `QUANTA_KERNEL_SECRET` as a hex-encoded secret of at least 16 bytes. Optionally set `IBM_QUANTUM_TOKEN` and `QUANTA_REMOTE_WORKERS` to discover live provider hardware. Launch `quanta-mcp` as an MCP stdio server from a compatible client configuration. It exposes `quanta.hardware.list` and `quanta.quantum.compile`; the latter accepts CircuitIR JSON and returns OpenQASM 3. The server does not expose a network listener or execute quantum workloads itself.
+
 ## Durable agent memory
 
 \`\`\`python
