@@ -18,6 +18,7 @@ from typing import Any
 from pydantic import ValidationError
 from qiskit import qasm3, transpile  # type: ignore[import-untyped]
 from qiskit.quantum_info import Statevector  # type: ignore[import-untyped]
+from qiskit.transpiler import CouplingMap, TranspilerError  # type: ignore[import-untyped]
 
 from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
 from quanta.core.registry import QuantaHardwareRegistry
@@ -310,15 +311,16 @@ class QuantaMCPServer:
             coupling_map = manifest.quantum_specs.coupling_map or None
         try:
             source = self.compiler.compile(circuit)
+            qiskit_coupling = CouplingMap(coupling_map) if coupling_map else None
             optimized = transpile(
                 source,
                 basis_gates=basis_gates,
-                coupling_map=coupling_map,
+                coupling_map=qiskit_coupling,
                 optimization_level=level,
             )
             qasm_source = qasm3.dumps(optimized)
-        except ValueError as exc:
-            raise MCPProtocolError(-32602, str(exc)) from exc
+        except (ValueError, TranspilerError) as exc:
+            raise MCPProtocolError(-32602, f"Qiskit transpilation failed: {str(exc)[:300]}") from exc
         return {
             "openqasm3": qasm_source,
             "num_qubits": optimized.num_qubits,
