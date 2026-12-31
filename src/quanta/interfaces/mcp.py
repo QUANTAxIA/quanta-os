@@ -462,7 +462,7 @@ class QuantaMCPServer:
         raise ValueError(f"Invalid JSON numeric constant: {value}")
 
     def _write_response(
-        self, response: dict[str, Any] | None, sink: Any, output_lock: threading.Lock
+        self, response: dict[str, Any] | None, sink: Any, output_lock: Any
     ) -> None:
         if response is None:
             return
@@ -496,7 +496,7 @@ class QuantaMCPServer:
                 return
 
     def _handle_async_request(
-        self, request: dict[str, Any], sink: Any, output_lock: threading.Lock,
+        self, request: dict[str, Any], sink: Any, output_lock: Any,
         capacity: threading.BoundedSemaphore,
     ) -> None:
         try:
