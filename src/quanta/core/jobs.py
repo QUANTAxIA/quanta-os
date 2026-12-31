@@ -94,6 +94,15 @@ class SQLiteJobStore:
     def create(self, job_id: str, device_serial: str) -> QuantaJob:
         now = self._now()
         with self._connection() as connection:
+            if connection.execute(
+                "SELECT 1 FROM quantum_jobs WHERE job_id = ?", (job_id,)
+            ).fetchone() is not None:
+                raise ValueError(f"Job ID already exists: {job_id}")
+            active_count = connection.execute(
+                "SELECT COUNT(*) FROM quantum_jobs WHERE status IN ('QUEUED', 'RUNNING')"
+            ).fetchone()[0]
+            if active_count >= self.max_records:
+                raise ValueError("Quantum job queue reached its maximum persisted capacity.")
             connection.execute(
                 """
                 INSERT INTO quantum_jobs
