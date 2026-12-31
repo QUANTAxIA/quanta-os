@@ -69,6 +69,8 @@ class QuantaMemoryFabric:
         return list(self._working_buffers.get(agent_serial, []))
 
     def record_episode(self, record: EpisodicRecord) -> None:
+        if self.has_episode(record.episode_id):
+            raise ValueError(f"Episode ID already exists: {record.episode_id}")
         if self._persistent_store is not None:
             self._persistent_store.record_episode(record)
         self._episodic_ledger.append(record)
