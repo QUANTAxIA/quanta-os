@@ -1,4 +1,6 @@
 from datetime import UTC, datetime
+import os
+import stat
 
 import pytest
 from cryptography.fernet import Fernet
@@ -136,3 +138,10 @@ def test_encrypted_memory_rejects_wrong_key_and_plaintext_mode(tmp_path) -> None
 def test_memory_encryption_requires_persistent_database(tmp_path) -> None:
     with pytest.raises(ValueError, match="persistent database_path"):
         QuantaMemoryFabric(qvm_serial="QVM-TEST", encryption_key=Fernet.generate_key())
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file mode assertion")
+def test_sqlite_memory_database_is_owner_only(tmp_path) -> None:
+    database = tmp_path / "private-memory.db"
+    QuantaMemoryFabric(qvm_serial="QVM-TEST", database_path=str(database))
+    assert stat.S_IMODE(database.stat().st_mode) == 0o600
