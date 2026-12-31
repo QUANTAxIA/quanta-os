@@ -9,6 +9,7 @@ from __future__ import annotations
 import ipaddress
 import math
 import os
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -43,6 +44,10 @@ class LLMResponse:
 
 class LLMUnavailable(RuntimeError):
     """Raised when no configured provider can complete a request."""
+
+
+class LLMCancelled(RuntimeError):
+    """Raised when a caller cancels a provider request at a failover boundary."""
 
 
 def providers_from_env() -> list[ProviderConfig]:
