@@ -284,3 +284,85 @@ def test_initialized_notification_cannot_bypass_handshake() -> None:
     tools = instance.handle(request("tools/list"))
     assert tools is not None
     assert tools["error"]["code"] == -32002
+
+
+def test_mcp_cancellation_notification_cancels_live_hal_workload() -> None:
+    started = threading.Event()
+    cancelled = threading.Event()
+
+    class CancellableQPUDriver(TestQPUDriver):
+        async def execute_workload(self, manifest: Any, payload: dict[str, Any]) -> dict[str, Any]:
+            started.set()
+            try:
+                await asyncio.sleep(60)
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            return {}
+
+    registry = QuantaHardwareRegistry(kernel_secret=b"mcp-test-secret-0123456789")
+    driver = CancellableQPUDriver()
+    manifest = registry.register_device(
+        device_class=DeviceClass.QPU,
+        architecture_code="SC",
+        generation=1,
+        region="test",
+        cluster="cancel",
+        provider_fingerprint="cancel-qpu",
+        internal_driver_id=driver.driver_id,
+        internal_endpoint_ref="cancel-backend",
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=1, basis_gates=["h"]),
+    )
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[driver])
+    loop = asyncio.new_event_loop()
+    loop_thread = threading.Thread(target=loop.run_forever, daemon=True)
+    loop_thread.start()
+    result_holder: dict[str, Any] = {}
+    instance = QuantaMCPServer(registry, runtime=runtime, runtime_loop=loop)
+    try:
+        asyncio.run_coroutine_threadsafe(runtime.start(discover_hardware=False), loop).result(timeout=3)
+        instance.handle(request("initialize"))
+
+        def call_tool() -> None:
+            result_holder["response"] = instance.handle(
+                request(
+                    "tools/call",
+                    {
+                        "name": "quanta.quantum.execute",
+                        "arguments": {
+                            "circuit": {
+                                "num_qubits": 1,
+                                "operations": [
+                                    {"gate": "h", "qubits": [0]},
+                                    {"gate": "measure", "qubits": [0]},
+                                ],
+                            },
+                            "backend_serial": manifest.serial_number,
+                            "shots": 16,
+                        },
+                    },
+                    request_id=77,
+                )
+            )
+
+        tool_thread = threading.Thread(target=call_tool)
+        tool_thread.start()
+        assert started.wait(timeout=3)
+        notification = instance.handle(
+            {
+                "jsonrpc": "2.0",
+                "method": "notifications/cancelled",
+                "params": {"requestId": 77, "reason": "client stopped waiting"},
+            }
+        )
+        assert notification is None
+        assert cancelled.wait(timeout=3)
+        tool_thread.join(timeout=3)
+        response = result_holder["response"]
+        assert response["result"]["isError"] is True
+        assert "CancelledError" in response["result"]["content"][0]["text"]
+    finally:
+        asyncio.run_coroutine_threadsafe(runtime.stop(), loop).result(timeout=3)
+        loop.call_soon_threadsafe(loop.stop)
+        loop_thread.join(timeout=2)
+        loop.close()
