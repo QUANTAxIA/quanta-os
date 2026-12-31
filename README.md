@@ -15,7 +15,7 @@
 
 ## Current limitations
 
-MCP client integration, hardware-aware optimization/transpilation, distributed memory replication, secure aggregation, differential privacy, and production GPU/TPU execution are not implemented. The federated engine is a validated local FedAvg coordinator, not a privacy-preserving distributed training system. lsqdev and qswarm show bootstrap examples, not live resources.
+MCP client integration, provider-specific scheduling/routing beyond Qiskit transpilation, distributed memory replication, secure aggregation, differential privacy, and production GPU/TPU execution are not implemented. The federated engine is a validated local FedAvg coordinator, not a privacy-preserving distributed training system. lsqdev and qswarm show bootstrap examples, not live resources.
 
 The project is an experimental research framework, not a production operating system or a guarantee of quantum hardware access. LLM chat only uses configured endpoints; no provider is silently added and paid/free-tier quotas remain provider-controlled.
 
@@ -25,7 +25,7 @@ quanta-sh runtime-health loads configured drivers, discovers provider hardware, 
 
 ## MCP server
 
-Install the package with `python -m pip install -e .[dev]`, then configure `QUANTA_KERNEL_SECRET` as a hex-encoded secret of at least 16 bytes. Optionally set `IBM_QUANTUM_TOKEN` and `QUANTA_REMOTE_WORKERS` to discover live provider hardware. Launch `quanta-mcp` as an MCP stdio server from a compatible client configuration. It exposes `quanta.llm.chat` (configured provider pool), `quanta.hardware.list`, `quanta.runtime.health`, `quanta.quantum.compile`, `quanta.quantum.simulate` (bounded local Qiskit statevector), and `quanta.quantum.execute`. MCP stdio inputs are capped at 1 MiB and serialized responses at 5 MiB. Tool calls run concurrently (maximum eight) and client cancellation notifications cancel active runtime work, including IBM remote jobs when the provider cancellation succeeds. Execute requires an explicit registered QPU serial, validates the circuit IR and QPU capacity, limits shots to 100,000, and submits OpenQASM through the running kernel/HAL; the IBM HAL transpiles for the selected backend. Provider execution can incur charges. The server does not expose a network listener.
+Install the package with `python -m pip install -e .[dev]`, then configure `QUANTA_KERNEL_SECRET` as a hex-encoded secret of at least 16 bytes. Optionally set `IBM_QUANTUM_TOKEN` and `QUANTA_REMOTE_WORKERS` to discover live provider hardware. Launch `quanta-mcp` as an MCP stdio server from a compatible client configuration. It exposes `quanta.llm.chat` (configured provider pool), `quanta.hardware.list`, `quanta.runtime.health`, `quanta.quantum.compile`, `quanta.quantum.optimize` (Qiskit transpilation with optional backend basis/coupling constraints), `quanta.quantum.simulate` (bounded local Qiskit statevector), and `quanta.quantum.execute`. MCP stdio inputs are capped at 1 MiB and serialized responses at 5 MiB. Tool calls run concurrently (maximum eight) and client cancellation notifications cancel active runtime work, including IBM remote jobs when the provider cancellation succeeds. Execute requires an explicit registered QPU serial, validates the circuit IR and QPU capacity, limits shots to 100,000, and submits OpenQASM through the running kernel/HAL; the IBM HAL transpiles for the selected backend. Provider execution can incur charges. The server does not expose a network listener.
 
 ## Container build
 
