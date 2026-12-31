@@ -10,7 +10,7 @@ This backlog is a manually maintained implementation and validation plan. Work i
 - [x] Remote worker request validation, authentication, timeout bounds, and reference HTTP server.
 - [x] Kernel runtime lifecycle, discovery, signed dispatch, and bounded health checks.
 - [x] Signed agent identity, concurrent directory indexes, and federated input validation.
-- [x] Local SQLite persistence for episodic memory and peer-approved skill capsules, with optional Fernet payload encryption and key-mode checks.
+- [x] Local SQLite persistence for episodic memory and peer-approved skill capsules, with optional Fernet payload encryption, key-mode checks, and owner-only database permissions.
 - [x] Provider-neutral LLM gateway with bounded retry/failover, sanitized errors, and HTTPS enforcement for remote endpoints.
 - [x] CLI diagnostics, package build, dependency audit, and CI quality gates.
 - [x] Portable quantum circuit IR with Qiskit lowering and qubit/basis/connectivity validation.
@@ -18,6 +18,8 @@ This backlog is a manually maintained implementation and validation plan. Work i
 ## Priority 1 — core product integration
 
 - [x] Add MCP stdio protocol server exposing configured LLM chat, hardware inventory, bounded runtime health, validated circuit compilation, and explicit QPU execution through HAL.
+- [x] Bound MCP stdio reads to 1 MiB, reject nonstandard nonfinite JSON, and limit LLM chat messages and output tokens.
+- [x] Enforce HTTPS for remote LLM endpoints and restrict plaintext HTTP to local loopback provider endpoints.
 - [x] Connect compiler output to the kernel/HAL execution path with capability checks and explicit QPU selection via MCP.
 - [ ] Add backend-aware transpilation, routing, gate decomposition, and scheduling.
 - [x] Add end-to-end test for IR → compile → runtime → HAL driver response using a controlled test driver.
