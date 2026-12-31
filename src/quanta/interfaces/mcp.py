@@ -989,10 +989,12 @@ def main() -> None:
             runtime_loop=asyncio.get_running_loop(),
             llm_gateway=gateway,
             agent_runtime=agent_runtime,
+            job_manager=job_manager,
         )
         try:
             await asyncio.to_thread(server.serve_stdio)
         finally:
+            await job_manager.shutdown()
             await runtime.stop()
 
     asyncio.run(run_server())
