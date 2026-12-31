@@ -145,8 +145,10 @@ class LLMGateway:
         valid_roles = {"system", "developer", "user", "assistant", "tool"}
         total_content_chars = 0
         for message in messages:
-            if message.role not in valid_roles:
-                raise ValueError(f"unsupported message role: {message.role}")
+            if not isinstance(message, ChatMessage):
+                raise TypeError("messages must contain ChatMessage instances")
+            if not isinstance(message.role, str) or message.role not in valid_roles:
+                raise ValueError("message role must be one of the supported role strings")
             if not isinstance(message.content, str) or not message.content.strip():
                 raise ValueError("message content must be a non-empty string")
             if len(message.content) > 100_000:
