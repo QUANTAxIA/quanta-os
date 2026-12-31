@@ -8,9 +8,9 @@ from typing import Any
 
 import httpx
 
-from quanta.core.registry import DeviceClass, QuantaHardwareRegistry, QuantumSpecs
 from quanta.agents.memory.fabric import QuantaMemoryFabric
 from quanta.agents.runtime import QuantaAgentRuntime
+from quanta.core.registry import DeviceClass, QuantaHardwareRegistry, QuantumSpecs
 from quanta.core.runtime import QuantaKernelRuntime
 from quanta.hal.base import QuantaHardwareDriver
 from quanta.interfaces.mcp import QuantaMCPServer
