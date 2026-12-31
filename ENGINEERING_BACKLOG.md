@@ -34,8 +34,9 @@ This backlog is a manually maintained implementation and validation plan. Work i
 ## Priority 3 — usability and deployment
 
 - [ ] Add live agent roster and operational swarm status rather than bootstrap examples.
-- [ ] Provide a containerized reference deployment with secret management, TLS, health checks, and observability.
+- [x] Provide a non-root, multi-stage MCP stdio container image, env template, secret-exclusion rules, and Docker build gate. (Managed secrets, network TLS termination, and operational observability remain deployment-owner tasks.)
 - [ ] Publish stable API docs, versioning policy, and release automation.
+- [x] Expand CI to Python 3.11/3.12 and verify container image builds on 3.11.
 - [ ] Add performance benchmarks for QBus, registry concurrency, compiler lowering, and worker throughput.
 
 Items are complete only when code, tests, documentation, and applicable CI gates are updated. Hardware-specific claims require a successful provider run; mocked tests are not evidence of live quantum execution.
