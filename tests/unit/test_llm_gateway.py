@@ -3,7 +3,14 @@
 import httpx
 import pytest
 
-from quanta.llm.gateway import ChatMessage, LLMGateway, LLMResponse, LLMUnavailable, ProviderConfig, providers_from_env
+from quanta.llm.gateway import (
+    ChatMessage,
+    LLMGateway,
+    LLMResponse,
+    LLMUnavailable,
+    ProviderConfig,
+    providers_from_env,
+)
 
 
 def test_skips_first_provider_after_rate_limit() -> None:
