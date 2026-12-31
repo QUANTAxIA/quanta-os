@@ -55,3 +55,30 @@ def test_normalize_patch_strips_fence_and_trailing_explanation() -> None:
     assert patch.startswith("diff --git a/README.md")
     assert "+new" in patch
     assert "This patch fixes" not in patch
+
+
+def test_main_skips_candidate_when_model_returns_no_safe_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(engineer, "build_prompt", lambda tracked: "bounded task prompt")
+    monkeypatch.setattr(
+        engineer.LLMGateway,
+        "chat",
+        lambda *args, **kwargs: type(
+            "Response", (), {"content": "NO_SAFE_CHANGE", "provider": "test", "model": "mock"}
+        )(),
+    )
+    monkeypatch.setattr(
+        engineer.subprocess,
+        "run",
+        lambda *args, **kwargs: type("Completed", (), {"stdout": "src/quanta/core/bus.py\n"})(),
+    )
+
+    assert engineer.main() == 0
+
+
+def test_repair_candidate_requires_quality_gate_log(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(engineer, "read", lambda path: "")
+    assert engineer.repair_candidate([]) == 2
