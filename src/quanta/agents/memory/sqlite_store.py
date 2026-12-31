@@ -173,6 +173,10 @@ class SQLiteMemoryStore:
                 "UPDATE store_config SET config_value = ? WHERE config_key = 'payload_encryption'",
                 (new_fingerprint,),
             )
+        # Rewrite free pages so plaintext payload remnants are not left behind after encryption.
+        with self._connection() as connection:
+            connection.execute("PRAGMA secure_delete = ON")
+            connection.execute("VACUUM")
         self._cipher = new_cipher
 
     def has_episode(self, episode_id: str) -> bool:
