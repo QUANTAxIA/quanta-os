@@ -123,6 +123,58 @@ class SQLiteMemoryStore:
             except sqlite3.IntegrityError as exc:
                 raise ValueError(f"Episode ID already exists: {record.episode_id}") from exc
 
+    def rotate_encryption_key(
+        self, old_key: bytes | str | None, new_key: bytes | str | None
+    ) -> None:
+        """Atomically re-encrypt episode/skill bodies and update the key fingerprint."""
+        old_bytes = old_key.encode() if isinstance(old_key, str) else old_key
+        new_bytes = new_key.encode() if isinstance(new_key, str) else new_key
+        old_cipher = Fernet(old_bytes) if old_bytes is not None else None
+        new_cipher = Fernet(new_bytes) if new_bytes is not None else None
+        old_fingerprint = hashlib.sha256(old_bytes).hexdigest() if old_bytes is not None else "plaintext"
+        new_fingerprint = hashlib.sha256(new_bytes).hexdigest() if new_bytes is not None else "plaintext"
+
+        with self._connect() as connection:
+            current = connection.execute(
+                "SELECT config_value FROM store_config WHERE config_key = 'payload_encryption'"
+            ).fetchone()
+            if current is None or current["config_value"] != old_fingerprint:
+                raise ValueError("Current memory encryption key does not match rotation source.")
+            episode_rows = connection.execute(
+                "SELECT episode_id, record_json FROM episodes"
+            ).fetchall()
+            skill_rows = connection.execute(
+                "SELECT skill_id, capsule_json FROM skills"
+            ).fetchall()
+
+            def transform(payload: str) -> str:
+                decoded = (
+                    old_cipher.decrypt(payload.encode("ascii")).decode("utf-8")
+                    if old_cipher is not None
+                    else payload
+                )
+                return (
+                    new_cipher.encrypt(decoded.encode("utf-8")).decode("ascii")
+                    if new_cipher is not None
+                    else decoded
+                )
+
+            for row in episode_rows:
+                connection.execute(
+                    "UPDATE episodes SET record_json = ? WHERE episode_id = ?",
+                    (transform(row["record_json"]), row["episode_id"]),
+                )
+            for row in skill_rows:
+                connection.execute(
+                    "UPDATE skills SET capsule_json = ? WHERE skill_id = ?",
+                    (transform(row["capsule_json"]), row["skill_id"]),
+                )
+            connection.execute(
+                "UPDATE store_config SET config_value = ? WHERE config_key = 'payload_encryption'",
+                (new_fingerprint,),
+            )
+        self._cipher = new_cipher
+
     def has_episode(self, episode_id: str) -> bool:
         """Check the durable episode key without loading its payload."""
         with self._connect() as connection:
