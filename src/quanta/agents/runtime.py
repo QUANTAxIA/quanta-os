@@ -221,6 +221,7 @@ class QuantaAgentRuntime:
             ]
             tool_definitions = [tool.openai_definition() for tool in available_tools] or None
             final_response = None
+            total_tool_result_chars = 0
 
             for turn in range(self.max_tool_rounds + 1):
                 response = self.gateway.chat(
@@ -241,7 +242,7 @@ class QuantaAgentRuntime:
                 messages.append(
                     ChatMessage(
                         role="assistant",
-                        content=response.content,
+                        content=response.content[:10_000],
                         tool_calls=[
                             {
                                 "id": call.call_id,
@@ -278,11 +279,15 @@ class QuantaAgentRuntime:
                     encoded_output = json.dumps(
                         tool_output, allow_nan=False, separators=(",", ":")
                     )
-                    if len(encoded_output) > self.max_tool_result_chars:
+                    if (
+                        len(encoded_output) > self.max_tool_result_chars
+                        or total_tool_result_chars + len(encoded_output) > 300_000
+                    ):
                         encoded_output = json.dumps(
                             {"error": "Tool output exceeded the agent context limit."},
                             separators=(",", ":"),
                         )
+                    total_tool_result_chars += len(encoded_output)
                     messages.append(
                         ChatMessage(
                             role="tool",
