@@ -6,7 +6,6 @@ import json
 import threading
 from typing import Any
 
-import pytest
 
 from quanta.core.registry import DeviceClass, QuantaHardwareRegistry, QuantumSpecs
 from quanta.core.runtime import QuantaKernelRuntime
