@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 
 from quanta.core.registry import DeviceClass, QuantaHardwareRegistry, QuantumSpecs
+from quanta.core.runtime import QuantaKernelRuntime
+from quanta.hal.base import QuantaHardwareDriver
 from quanta.interfaces.mcp import QuantaMCPServer
 
 
@@ -88,8 +90,24 @@ def test_rejects_unknown_method_and_malformed_request() -> None:
     assert malformed["error"]["code"] == -32600
 
 
-def test_live_execute_tool_compiles_and_dispatches_on_runtime_loop() -> None:
+class TestQPUDriver(QuantaHardwareDriver):
+    driver_id = "test-qpu-driver"
+
+    async def discover_and_register(self, registry: QuantaHardwareRegistry) -> list:
+        return []
+
+    async def execute_workload(self, manifest: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        assert payload["shots"] == 32
+        assert "OPENQASM 3" in payload["openqasm3"]
+        return {"job_id": "fake-job", "counts": {"0": 16, "1": 16}}
+
+    async def health_probe(self, manifest: Any) -> dict[str, Any]:
+        return {"healthy": True}
+
+
+def test_live_execute_tool_compiles_and_dispatches_through_kernel_and_hal() -> None:
     registry = QuantaHardwareRegistry(kernel_secret=b"mcp-test-secret-0123456789")
+    driver = TestQPUDriver()
     manifest = registry.register_device(
         device_class=DeviceClass.QPU,
         architecture_code="SC",
@@ -97,25 +115,17 @@ def test_live_execute_tool_compiles_and_dispatches_on_runtime_loop() -> None:
         region="test",
         cluster="unit",
         provider_fingerprint="test-qpu",
-        internal_driver_id="test-driver",
+        internal_driver_id=driver.driver_id,
         internal_endpoint_ref="test-backend",
         quantum_specs=QuantumSpecs(architecture="SC", qubit_count=1, basis_gates=["h"]),
     )
-
-    class FakeRuntime:
-        execution_timeout_seconds = 3.0
-
-        async def execute_workload(self, selected: Any, payload: dict[str, Any]) -> dict[str, Any]:
-            assert selected.serial_number == manifest.serial_number
-            assert payload["shots"] == 32
-            assert "OPENQASM 3" in payload["openqasm3"]
-            return {"job_id": "fake-job", "counts": {"0": 16, "1": 16}}
-
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[driver])
     loop = asyncio.new_event_loop()
     thread = threading.Thread(target=loop.run_forever, daemon=True)
     thread.start()
-    instance = QuantaMCPServer(registry, runtime=FakeRuntime(), runtime_loop=loop)
     try:
+        asyncio.run_coroutine_threadsafe(runtime.start(discover_hardware=False), loop).result(timeout=3)
+        instance = QuantaMCPServer(registry, runtime=runtime, runtime_loop=loop)
         result = instance._execute_circuit(
             {
                 "circuit": {
@@ -129,8 +139,7 @@ def test_live_execute_tool_compiles_and_dispatches_on_runtime_loop() -> None:
         assert result["job_id"] == "fake-job"
         assert result["counts"] == {"0": 16, "1": 16}
     finally:
+        asyncio.run_coroutine_threadsafe(runtime.stop(), loop).result(timeout=3)
         loop.call_soon_threadsafe(loop.stop)
         thread.join(timeout=2)
         loop.close()
-
-
