@@ -14,7 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 from pydantic import ValidationError
-from qiskit import qasm3
+from qiskit import qasm3  # type: ignore[import-untyped]
 
 from quanta.compiler.ir import CircuitIR, QuantumCircuitCompiler
 from quanta.core.registry import QuantaHardwareRegistry
