@@ -76,3 +76,50 @@ def test_remote_worker_server_rejects_invalid_execution_request(
     )
     assert response.status_code == 400
     assert response.json() == {"error": "invalid_json"}
+
+
+@pytest.mark.parametrize(
+    "inventory",
+    [
+        [],
+        [{**INVENTORY[0], "device_class": "QPU"}],
+        [{**INVENTORY[0], "local_slot_id": "../unsafe"}],
+        [{**INVENTORY[0], "auth_token": "secret"}],
+        [{**INVENTORY[0], "memory_gb": float("inf")}],
+        [INVENTORY[0], {**INVENTORY[0], "architecture_code": "TPU1"}],
+    ],
+)
+def test_remote_worker_server_rejects_invalid_inventory(inventory: list[dict]) -> None:
+    with pytest.raises(ValueError, match="inventory|Inventory|Inventory entry|local_slot_id|device_class|memory_gb"):
+        RemoteWorkerServer(
+            "127.0.0.1",
+            0,
+            TOKEN,
+            inventory,
+            executor=lambda slot, payload: {},
+        )
+
+
+def test_remote_worker_server_rejects_short_token() -> None:
+    with pytest.raises(ValueError, match="auth token"):
+        RemoteWorkerServer(
+            "127.0.0.1",
+            0,
+            "short",
+            INVENTORY,
+            executor=lambda slot, payload: {},
+        )
+
+
+def test_remote_worker_server_close_before_start_is_idempotent() -> None:
+    instance = RemoteWorkerServer(
+        "127.0.0.1",
+        0,
+        TOKEN,
+        INVENTORY,
+        executor=lambda slot, payload: {},
+    )
+    instance.close()
+    instance.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        instance.start()
