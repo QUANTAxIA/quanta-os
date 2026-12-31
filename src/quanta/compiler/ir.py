@@ -6,7 +6,7 @@ import math
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from qiskit import QuantumCircuit
+from qiskit import QuantumCircuit  # type: ignore[import-untyped]
 
 from quanta.core.registry import QuantumSpecs
 
