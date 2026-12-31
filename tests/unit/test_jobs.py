@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from quanta.core.jobs import QuantaJobManager, SQLiteJobStore
+from quanta.core.registry import DeviceClass, QuantaDeviceManifest, QuantaHardwareRegistry, QuantumSpecs
 
 
 class FakeRuntime:
@@ -24,8 +25,19 @@ class FakeRuntime:
         return {"counts": {"00": payload["shots"]}, "device": manifest.serial_number}
 
 
-class FakeManifest:
-    serial_number = "QPU-JOB-TEST"
+def qpu_manifest() -> QuantaDeviceManifest:
+    registry = QuantaHardwareRegistry(kernel_secret=b"job-test-secret-0123456789")
+    return registry.register_device(
+        device_class=DeviceClass.QPU,
+        architecture_code="SC",
+        generation=1,
+        region="test",
+        cluster="jobs",
+        provider_fingerprint="job-qpu",
+        internal_driver_id="job-driver",
+        internal_endpoint_ref="job-backend",
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=2, basis_gates=["h", "cx"]),
+    )
 
 
 @pytest.mark.asyncio
@@ -33,7 +45,7 @@ async def test_job_manager_persists_success_and_result_across_restart(tmp_path: 
     database = tmp_path / "jobs.db"
     runtime = FakeRuntime()
     manager = QuantaJobManager(runtime, database_path=database)
-    created = await manager.submit(FakeManifest(), {"shots": 10}, job_id="job-success")
+    created = await manager.submit(qpu_manifest(), {"shots": 10}, job_id="job-success")
     assert created.status == "QUEUED"
     await asyncio.sleep(0.05)
     completed = await manager.status("job-success")
