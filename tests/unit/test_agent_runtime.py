@@ -89,7 +89,7 @@ def test_agent_runner_provider_failure_does_not_persist_failed_task() -> None:
 
 def test_agent_runner_requires_boolean_memory_flag() -> None:
     runner = QuantaAgentRuntime("AGENT-5", LLMGateway([]), QuantaMemoryFabric("QVM-AGENT"))
-    with pytest.raises(ValueError, match="include_memory"):
+    with pytest.raises(TypeError, match="include_memory"):
         runner.run_task("task", include_memory="false")  # type: ignore[arg-type]
 
 
