@@ -24,6 +24,7 @@ jobs:
             mypy --strict src
             pytest -q --cov=quanta --cov-report=term-missing
             python -m build --no-isolation
+            docker build --tag quanta-os:ci .
             pip-audit --skip-editable
           else
             echo "::warning::Quanta OS source package and tests have not yet been committed. Quality checks are deferred until src/quanta and tests are present."
