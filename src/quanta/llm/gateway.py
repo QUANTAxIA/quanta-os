@@ -191,6 +191,10 @@ class LLMGateway:
                         failures.append(f"{provider.name}: HTTP {status}")
                         break
                     response.raise_for_status()
+                    if len(response.content) > 5_000_000:
+                        failures.append(f"{provider.name}: response body exceeds 5000000 byte limit")
+                        self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                        break
                     data = response.json()
                     content = data["choices"][0]["message"]["content"]
                     if not isinstance(content, str) or not content.strip():
