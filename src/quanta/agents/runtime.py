@@ -39,11 +39,16 @@ class AgentTool:
     handler: Callable[[dict[str, Any]], dict[str, Any]]
     requires_hardware_approval: bool = False
 
+    @property
+    def function_name(self) -> str:
+        """Map MCP dotted names to provider-safe function identifiers."""
+        return self.name.replace(".", "_").replace("-", "_")
+
     def openai_definition(self) -> dict[str, Any]:
         return {
             "type": "function",
             "function": {
-                "name": self.name,
+                "name": self.function_name,
                 "description": self.description,
                 "parameters": self.input_schema,
             },
@@ -89,6 +94,7 @@ class QuantaAgentRuntime:
         self.max_tool_calls = max_tool_calls
         self.max_tool_result_chars = max_tool_result_chars
         self._tools: dict[str, AgentTool] = {}
+        self._tool_aliases: dict[str, str] = {}
         self._task_lock = threading.Lock()
         self._running_task_ids: set[str] = set()
         self._completed_task_ids: set[str] = set()
@@ -109,9 +115,10 @@ class QuantaAgentRuntime:
             raise ValueError("Agent tools require a JSON object input schema.")
         if not callable(tool.handler):
             raise TypeError("Agent tool handler must be callable.")
-        if tool.name in self._tools:
+        if tool.name in self._tools or tool.function_name in self._tool_aliases:
             raise ValueError(f"Agent tool already registered: {tool.name}")
         self._tools[tool.name] = tool
+        self._tool_aliases[tool.function_name] = tool.name
 
     def _validate_tool_arguments(self, tool: AgentTool, arguments: dict[str, Any]) -> None:
         properties = tool.input_schema["properties"]
@@ -259,7 +266,8 @@ class QuantaAgentRuntime:
                     )
                 )
                 for call in response.tool_calls:
-                    tool = self._tools.get(call.name)
+                    canonical_name = self._tool_aliases.get(call.name, call.name)
+                    tool = self._tools.get(canonical_name)
                     try:
                         if tool is None:
                             raise ValueError("Tool name is not registered.")
@@ -298,7 +306,7 @@ class QuantaAgentRuntime:
                             name=call.name,
                         )
                     )
-                    tools_used.append(call.name)
+                    tools_used.append(tool.name if tool is not None else call.name)
                     tool_calls_count += 1
 
             if final_response is None:
