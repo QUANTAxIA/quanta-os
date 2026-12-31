@@ -358,7 +358,6 @@ class QuantaMCPServer:
                 "serverInfo": {"name": "quanta-os", "version": "0.1.0"},
             }
         if method == "notifications/initialized":
-            self._initialized = True
             return {}
         if method == "ping":
             return {}
