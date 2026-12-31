@@ -24,6 +24,7 @@ from quanta.llm.gateway import ChatMessage, LLMGateway, LLMUnavailable
 MAX_MESSAGE_BYTES = 1_048_576
 MAX_RESPONSE_BYTES = 5_000_000
 MCP_PROTOCOL_VERSION = "2025-03-26"
+SUPPORTED_MCP_PROTOCOLS = {"2024-11-05", "2025-03-26"}
 
 
 class MCPProtocolError(Exception):
@@ -328,9 +329,31 @@ class QuantaMCPServer:
 
     def _dispatch(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         if method == "initialize":
+            protocol_version = params.get("protocolVersion")
+            capabilities = params.get("capabilities")
+            client_info = params.get("clientInfo")
+            if (
+                not isinstance(protocol_version, str)
+                or not protocol_version
+                or not isinstance(capabilities, dict)
+                or not isinstance(client_info, dict)
+                or not isinstance(client_info.get("name"), str)
+                or not client_info["name"].strip()
+                or not isinstance(client_info.get("version"), str)
+                or not client_info["version"].strip()
+            ):
+                raise MCPProtocolError(
+                    -32602,
+                    "initialize requires protocolVersion, capabilities, and clientInfo name/version.",
+                )
             self._initialized = True
+            negotiated = (
+                protocol_version
+                if protocol_version in SUPPORTED_MCP_PROTOCOLS
+                else MCP_PROTOCOL_VERSION
+            )
             return {
-                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "protocolVersion": negotiated,
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "quanta-os", "version": "0.1.0"},
             }
@@ -340,6 +363,8 @@ class QuantaMCPServer:
         if method == "ping":
             return {}
         if method == "tools/list":
+            if not self._initialized:
+                raise MCPProtocolError(-32002, "MCP initialize handshake required.")
             return {"tools": [definition for definition, _ in self._tools.values()]}
         if method == "tools/call":
             if not self._initialized:
