@@ -134,6 +134,8 @@ class LLMGateway:
 
     def chat(self, messages: list[ChatMessage], *, temperature: float = 0.2,
              max_tokens: int = 4096) -> LLMResponse:
+        if not isinstance(messages, list):
+            raise TypeError("messages must be a list of ChatMessage instances")
         if not messages:
             raise ValueError("messages must not be empty")
         if len(messages) > 128:
