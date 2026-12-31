@@ -366,3 +366,94 @@ def test_mcp_cancellation_notification_cancels_live_hal_workload() -> None:
         loop.call_soon_threadsafe(loop.stop)
         loop_thread.join(timeout=2)
         loop.close()
+
+
+def test_stdio_can_read_cancellation_while_tool_call_is_running() -> None:
+    started = threading.Event()
+    cancelled = threading.Event()
+
+    class CancellableQPUDriver(TestQPUDriver):
+        async def execute_workload(self, manifest: Any, payload: dict[str, Any]) -> dict[str, Any]:
+            started.set()
+            try:
+                await asyncio.sleep(60)
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            return {}
+
+    registry = QuantaHardwareRegistry(kernel_secret=b"mcp-test-secret-0123456789")
+    driver = CancellableQPUDriver()
+    manifest = registry.register_device(
+        device_class=DeviceClass.QPU,
+        architecture_code="SC",
+        generation=1,
+        region="test",
+        cluster="stdio-cancel",
+        provider_fingerprint="stdio-cancel-qpu",
+        internal_driver_id=driver.driver_id,
+        internal_endpoint_ref="stdio-cancel-backend",
+        quantum_specs=QuantumSpecs(architecture="SC", qubit_count=1, basis_gates=["h"]),
+    )
+    runtime = QuantaKernelRuntime(registry=registry, drivers=[driver])
+    loop = asyncio.new_event_loop()
+    loop_thread = threading.Thread(target=loop.run_forever, daemon=True)
+    loop_thread.start()
+    instance = QuantaMCPServer(registry, runtime=runtime, runtime_loop=loop)
+    initialize = json.dumps(request("initialize")).encode() + b"\n"
+    tool_call = json.dumps(
+        request(
+            "tools/call",
+            {
+                "name": "quanta.quantum.execute",
+                "arguments": {
+                    "circuit": {
+                        "num_qubits": 1,
+                        "operations": [
+                            {"gate": "h", "qubits": [0]},
+                            {"gate": "measure", "qubits": [0]},
+                        ],
+                    },
+                    "backend_serial": manifest.serial_number,
+                    "shots": 16,
+                },
+            },
+            request_id=88,
+        )
+    ).encode() + b"\n"
+    cancellation = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": 88, "reason": "test cancellation"},
+        }
+    ).encode() + b"\n"
+
+    class BlockingInput:
+        def __init__(self) -> None:
+            self._lines = [initialize, tool_call]
+            self._sent_cancel = False
+
+        def readline(self, size: int = -1) -> bytes:
+            if self._lines:
+                line = self._lines.pop(0)
+                return line[:size] if size > 0 else line
+            if not self._sent_cancel:
+                assert started.wait(timeout=3)
+                self._sent_cancel = True
+                return cancellation[:size] if size > 0 else cancellation
+            return b""
+
+    try:
+        asyncio.run_coroutine_threadsafe(runtime.start(discover_hardware=False), loop).result(timeout=3)
+        output = io.BytesIO()
+        instance.serve_stdio(BlockingInput(), output)
+        assert cancelled.is_set()
+        replies = [json.loads(line) for line in output.getvalue().splitlines()]
+        tool_reply = next(reply for reply in replies if reply.get("id") == 88)
+        assert tool_reply["result"]["isError"] is True
+    finally:
+        asyncio.run_coroutine_threadsafe(runtime.stop(), loop).result(timeout=3)
+        loop.call_soon_threadsafe(loop.stop)
+        loop_thread.join(timeout=2)
+        loop.close()
