@@ -147,7 +147,7 @@ def test_job_store_rejects_invalid_state_transitions_and_result_shapes() -> None
     store.update("job-state", "SUCCEEDED", result={"counts": {}})
     with pytest.raises(ValueError, match="state transition"):
         store.update("job-state", "RUNNING")
-    with pytest.raises(ValueError, match="Only successful"):
+    with pytest.raises(ValueError, match="Only failed, cancelled, or interrupted"):
         store.update("job-state", "SUCCEEDED", result={"again": True}, error="mixed outcome")
     store.close()
 
