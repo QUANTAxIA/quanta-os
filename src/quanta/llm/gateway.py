@@ -320,8 +320,14 @@ class LLMGateway:
                     message = data["choices"][0]["message"]
                     content = message.get("content") or ""
                     raw_tool_calls = message.get("tool_calls") or []
-                    if not isinstance(content, str) or len(content) > 1_000_000:
-                        failures.append(f"{provider.name}: invalid or oversized response content")
+                    if not isinstance(content, str):
+                        failures.append(f"{provider.name}: invalid response content")
+                        self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
+                        break
+                    if len(content) > 1_000_000:
+                        failures.append(
+                            f"{provider.name}: response exceeds 1000000 character limit"
+                        )
                         self._cooldown[provider.name] = time.monotonic() + self.cooldown_seconds
                         break
                     if not isinstance(raw_tool_calls, list) or len(raw_tool_calls) > 10:
