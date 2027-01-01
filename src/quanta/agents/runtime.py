@@ -241,7 +241,14 @@ class QuantaAgentRuntime:
                 )
             ]
             if include_memory:
-                messages.extend(self._memory_messages())
+                memory_messages = self._memory_messages()
+                if memory_messages:
+                    messages[0] = ChatMessage(
+                        role="system",
+                        content=messages[0].content + "\n\n" + "\n\n".join(
+                            item.content for item in memory_messages
+                        ),
+                    )
             messages.append(ChatMessage(role="user", content=prompt))
             available_tools = [
                 tool for tool in self._tools.values()
