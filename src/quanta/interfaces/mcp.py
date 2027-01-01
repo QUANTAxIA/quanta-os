@@ -890,6 +890,26 @@ class QuantaMCPServer:
             if set(arguments) - allowed_by_tool[name]:
                 raise MCPProtocolError(-32602, "Tool arguments contain unsupported fields.")
             self._validate_json_schema(self._tools[name][0]["inputSchema"], arguments)
+            if name in {
+                "quanta.quantum.compile",
+                "quanta.quantum.optimize",
+                "quanta.quantum.simulate",
+                "quanta.quantum.submit",
+                "quanta.quantum.execute",
+            }:
+                circuit_payload = arguments.get("circuit")
+                if isinstance(circuit_payload, dict):
+                    qubit_count = circuit_payload.get("num_qubits")
+                    operations = circuit_payload.get("operations")
+                    if (
+                        isinstance(qubit_count, int)
+                        and not isinstance(qubit_count, bool)
+                        and qubit_count > 4096
+                    ) or (isinstance(operations, list) and len(operations) > 20_000):
+                        raise MCPProtocolError(
+                            -32602,
+                            "MCP circuits are limited to 4096 qubits and 20000 operations.",
+                        )
             try:
                 output = self._tools[name][1](arguments)
             except MCPProtocolError as exc:
