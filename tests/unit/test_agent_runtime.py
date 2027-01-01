@@ -61,8 +61,10 @@ def test_agent_runner_can_disable_memory_context() -> None:
     runner = QuantaAgentRuntime("AGENT-2", gateway_with_handler(handler), memory)
     runner.run_task("prior task", task_id="prior")
     runner.run_task("private new task", task_id="new", include_memory=False)
-    assert len(seen[1]) == 1
-    assert seen[1][0]["content"] == "private new task"
+    assert len(seen[1]) == 2
+    assert seen[1][0]["role"] == "system"
+    assert "prior task" not in seen[1][0]["content"]
+    assert seen[1][1] == {"role": "user", "content": "private new task"}
 
 
 def test_agent_runner_rejects_duplicate_ids_and_bounds_prompts() -> None:
